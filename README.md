@@ -71,9 +71,9 @@ Treat it as a creative, iterative project — not a polished studio pipeline.
 ├── screenshots/               # Screenshots from the running game
 ├── tools/
 │   ├── gen_audio.py           # Synthesizes the whole sound set (numpy + ffmpeg)
-│   └── gen_icons.py           # Draws the item icons (PIL)
-├── fetch_assets.py            # Downloads CC0 textures from Poly Haven
-├── fetch_models.py            # Downloads CC0 glTF models from Poly Haven
+│   ├── gen_icons.py           # Draws the item icons (PIL)
+│   ├── fetch_assets.py        # Downloads CC0 textures from Poly Haven
+│   └── fetch_models.py        # Downloads CC0 glTF models from Poly Haven
 ├── export_presets.cfg         # Linux / Windows export presets (for later builds)
 ├── project.godot              # Godot 4.7.2 project file
 ├── ASSET_CREDITS.md           # Every external asset, its source and license
@@ -161,8 +161,8 @@ python3 tools/gen_audio.py          # all 48 OGG sounds (needs numpy + ffmpeg)
 python3 tools/gen_audio.py music    # only the music
 python3 tools/gen_audio.py extra    # only the extra horror cues
 python3 tools/gen_icons.py          # 18 inventory icons (needs PIL)
-python3 fetch_assets.py             # CC0 textures from Poly Haven
-python3 fetch_models.py             # CC0 models from Poly Haven
+python3 tools/fetch_assets.py       # CC0 textures from Poly Haven
+python3 tools/fetch_models.py       # CC0 models from Poly Haven
 ```
 
 ---

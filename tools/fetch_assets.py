@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Download CC0 PBR textures from Poly Haven for BLACK WATER.
-Run inside the project folder (next to project.godot). Powered by Poly Haven."""
-import json, sys, urllib.request, zipfile
+Run from anywhere:  python3 tools/fetch_assets.py   (writes into the project root).
+Powered by Poly Haven."""
+import json, os, sys, urllib.request, zipfile
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
 
 API = "https://api.polyhaven.com"
 # role: search phrases, tried in order
@@ -40,8 +43,10 @@ def pick(assets, phrases, used):
 
 
 def main():
+    os.chdir(ROOT)
     if not Path("project.godot").exists():
-        sys.exit("Run this inside the folder that contains project.godot")
+        sys.exit("project.godot not found next to tools/")
+    Path("build").mkdir(exist_ok=True)
     assets = json.loads(get(API + "/assets?t=textures"))
     used, failed = set(), []
     credits = ["# Asset credits", "", "Textures from Poly Haven (CC0). Powered by Poly Haven.", ""]
@@ -66,12 +71,12 @@ def main():
             failed.append(role)
             print("FAIL", role, error)
     Path("ASSET_CREDITS.md").write_text("\n".join(credits) + "\n", encoding="utf-8")
-    with zipfile.ZipFile("black_water_assets.zip", "w") as bundle:
+    with zipfile.ZipFile("build/black_water_assets.zip", "w") as bundle:
         for path in Path("assets/textures").rglob("*.jpg"):
             bundle.write(path)
         bundle.write("ASSET_CREDITS.md")
-    size = Path("black_water_assets.zip").stat().st_size / 1e6
-    print(f"\nblack_water_assets.zip ready ({size:.1f} MB)")
+    size = Path("build/black_water_assets.zip").stat().st_size / 1e6
+    print(f"\nbuild/black_water_assets.zip ready ({size:.1f} MB)")
     if failed:
         print("Not downloaded:", ", ".join(failed))
 

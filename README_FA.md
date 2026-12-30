@@ -71,9 +71,9 @@
 ├── screenshots/               # اسکرین‌شات‌ها از بازی در حال اجرا
 ├── tools/
 │   ├── gen_audio.py           # ساخت همه‌ی صداها (numpy + ffmpeg)
-│   └── gen_icons.py           # کشیدن آیکون‌ها (PIL)
-├── fetch_assets.py            # دریافت بافت‌های CC0 از Poly Haven
-├── fetch_models.py            # دریافت مدل‌های CC0 از Poly Haven
+│   ├── gen_icons.py           # کشیدن آیکون‌ها (PIL)
+│   ├── fetch_assets.py        # دریافت بافت‌های CC0 از Poly Haven
+│   └── fetch_models.py        # دریافت مدل‌های CC0 از Poly Haven
 ├── export_presets.cfg         # پریست‌های خروجی Linux / Windows (برای بیلدهای بعدی)
 ├── project.godot              # فایل پروژه‌ی Godot 4.7.2
 ├── ASSET_CREDITS.md           # فهرست همه‌ی دارایی‌های خارجی، منبع و مجوز
@@ -161,8 +161,8 @@ python3 tools/gen_audio.py          # هر ۴۸ صدای OGG (نیازمند num
 python3 tools/gen_audio.py music    # فقط موسیقی
 python3 tools/gen_audio.py extra    # فقط صداهای اضافه‌ی ترسناک
 python3 tools/gen_icons.py          # ۱۸ آیکون اینونتوری (نیازمند PIL)
-python3 fetch_assets.py             # بافت‌های CC0 از Poly Haven
-python3 fetch_models.py             # مدل‌های CC0 از Poly Haven
+python3 tools/fetch_assets.py       # بافت‌های CC0 از Poly Haven
+python3 tools/fetch_models.py       # مدل‌های CC0 از Poly Haven
 ```
 
 ---

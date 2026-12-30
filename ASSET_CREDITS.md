@@ -4,7 +4,7 @@ Every external asset in this project is public-domain / CC0 or SIL Open Font Lic
 All in-game geometry (buildings, terrain, arches, basin, props built in code) is original work.
 
 ## Textures — Poly Haven, CC0
-Downloaded with `fetch_assets.py` into `assets/textures/<role>/` (albedo, normal, roughness JPG, 1k).
+Downloaded with `tools/fetch_assets.py` into `assets/textures/<role>/` (albedo, normal, roughness JPG, 1k).
 
 | Role in game | Poly Haven asset | URL | License | Modifications |
 |---|---|---|---|---|
@@ -20,7 +20,7 @@ Downloaded with `fetch_assets.py` into `assets/textures/<role>/` (albedo, normal
 | bath_tile | roof_09 | https://polyhaven.com/a/roof_09 | CC0 | tinted in material |
 
 ## 3D models — Poly Haven, CC0
-Downloaded with `fetch_models.py` into `assets/models/<role>/` (glTF 1k + textures, `CREDIT.txt` in each folder).
+Downloaded with `tools/fetch_models.py` into `assets/models/<role>/` (glTF 1k + textures, `CREDIT.txt` in each folder).
 The auto-fetcher assigned some models to the wrong folder; each folder's `CREDIT.txt` names the real asset:
 
 | Folder role | Actual Poly Haven asset | URL | License | Notes |
