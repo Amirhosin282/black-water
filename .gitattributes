@@ -1,0 +1,13 @@
+* text=auto eol=lf
+*.gd text
+*.tscn text
+*.tres text
+*.godot text
+*.md text
+*.py text
+*.gltf text
+*.png binary
+*.jpg binary
+*.ogg binary
+*.ttf binary
+*.bin binary
