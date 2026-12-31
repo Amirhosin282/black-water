@@ -62,6 +62,24 @@ func play_at(rel: String, pos: Vector3, vol_db := 0.0, pitch := 1.0, max_dist :=
 	p.finished.connect(p.queue_free)
 	return p
 
+# A far-carrying 3D sound such as the adhan from the minaret: big unit size, long reach.
+func play_far(rel: String, pos: Vector3, vol_db := 0.0, pitch := 1.0, max_dist := 140.0, unit := 20.0) -> AudioStreamPlayer3D:
+	var s := stream_of(rel)
+	if s == null:
+		return null
+	var p := AudioStreamPlayer3D.new()
+	p.stream = s
+	p.volume_db = vol_db
+	p.pitch_scale = pitch
+	p.bus = "Ambience"
+	p.unit_size = unit
+	p.max_distance = max_dist
+	p.position = pos
+	get_parent().add_child(p)
+	p.play()
+	p.finished.connect(p.queue_free)
+	return p
+
 func play_stuttering(rel: String, pos: Vector3, repeats := 3, gap := 0.6, vol_db := 0.0) -> void:
 	# A sound that seems to come from the wrong place: each repeat is offset.
 	for i in repeats:

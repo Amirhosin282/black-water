@@ -33,6 +33,59 @@ func _ready() -> void:
 	camera.add_child(ray)
 	game_ui = get_tree().get_first_node_in_group("game_ui")
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_add_shadow_body()
+
+# A shadow-only humanoid silhouette: the camera never draws it, but every light
+# with shadows on (moon, lanterns, torch) throws the player's shape onto the
+# ground and walls.
+func _add_shadow_body() -> void:
+	var body := Node3D.new()
+	body.name = "ShadowBody"
+	add_child(body)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.04, 0.04, 0.05)
+	mat.roughness = 0.9
+	# torso
+	_shadow_part(body, _capsule(0.17, 0.62), Vector3(0, 0.20, 0), mat)
+	# shoulders
+	var shoulders := _shadow_part(body, _capsule(0.125, 0.46), Vector3(0, 0.45, 0), mat)
+	shoulders.rotation.z = PI * 0.5
+	# neck + head
+	_shadow_part(body, _capsule(0.055, 0.16), Vector3(0, 0.56, 0), mat)
+	_shadow_part(body, _sphere(0.118), Vector3(0, 0.69, 0.0), mat)
+	# arms hanging at the sides
+	for side in [-1.0, 1.0]:
+		var arm := _shadow_part(body, _capsule(0.052, 0.68), Vector3(side * 0.245, 0.13, 0.02), mat)
+		arm.rotation.z = side * 0.10
+		_shadow_part(body, _sphere(0.055), Vector3(side * 0.28, -0.22, 0.03), mat)
+	# legs
+	for side in [-1.0, 1.0]:
+		_shadow_part(body, _capsule(0.078, 0.86), Vector3(side * 0.095, -0.47, 0), mat)
+
+func _shadow_part(parent: Node3D, mesh: Mesh, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	parent.add_child(mi)
+	return mi
+
+func _capsule(radius: float, height: float) -> CapsuleMesh:
+	var m := CapsuleMesh.new()
+	m.radius = radius
+	m.height = height
+	m.radial_segments = 12
+	m.rings = 4
+	return m
+
+func _sphere(radius: float) -> SphereMesh:
+	var m := SphereMesh.new()
+	m.radius = radius
+	m.height = radius * 2.0
+	m.radial_segments = 14
+	m.rings = 8
+	return m
 
 func set_mouse_sensitivity(value: float) -> void:
 	mouse_sensitivity = clampf(value, 0.0005, 0.006)

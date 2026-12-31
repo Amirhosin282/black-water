@@ -9,6 +9,16 @@ const FONT_FA = preload("res://assets/fonts/NotoNaskhArabic-Regular.ttf")
 const FONT_LATIN = preload("res://assets/fonts/NotoSans-Regular.ttf")
 const SETTINGS := "user://settings.cfg"
 
+# Night is almost black; day is a dim, dust-choked haze (the village never sees a clean sun).
+const NIGHT_AMBIENT := Color(0.15, 0.18, 0.30)
+const DAY_AMBIENT := Color(0.44, 0.37, 0.28)
+const NIGHT_FOG := Color(0.014, 0.020, 0.040)
+const DAY_FOG := Color(0.24, 0.19, 0.13)
+const NIGHT_SKY_BG := Color(0.004, 0.006, 0.012)
+const DAY_SKY_BG := Color(0.10, 0.085, 0.065)
+const MOON_COLOR := Color(0.60, 0.55, 0.84)
+const SUN_COLOR := Color(1.0, 0.70, 0.42)
+
 const COL_TEXT := Color(0.88, 0.85, 0.78)
 const COL_GOLD := Color(0.83, 0.68, 0.43)
 const COL_DIM := Color(0.55, 0.54, 0.48)
@@ -110,8 +120,13 @@ func _ready() -> void:
 	var shots_idx := OS.get_cmdline_user_args().find("--shots")
 	if shots_idx >= 0 and shots_idx + 1 < OS.get_cmdline_user_args().size():
 		_run_shots(OS.get_cmdline_user_args()[shots_idx + 1])
+	if "--overlap-audit" in OS.get_cmdline_user_args():
+		_overlap_audit()
 	if "--smoke-story" in OS.get_cmdline_user_args():
 		_smoke_story()
+	var day_idx := OS.get_cmdline_user_args().find("--shots-day")
+	if day_idx >= 0 and day_idx + 1 < OS.get_cmdline_user_args().size():
+		_run_day_shots(OS.get_cmdline_user_args()[day_idx + 1])
 	var ui_idx := OS.get_cmdline_user_args().find("--ui-shots")
 	if ui_idx >= 0 and ui_idx + 1 < OS.get_cmdline_user_args().size():
 		_run_ui_shots(OS.get_cmdline_user_args()[ui_idx + 1])
@@ -179,6 +194,10 @@ func _run_shots(dir: String) -> void:
 		levels.load_level(lvl)
 		await get_tree().process_frame
 		await get_tree().process_frame
+		# the child in the hammam vanishes when the player comes close; for the
+		# dev screenshots it is kept so its last view can be photographed
+		if lvl == 2:
+			levels.flags["hammam_child"] = true
 		var spots: Array = levels.shot_spots.get(lvl, [])
 		for k in spots.size():
 			var from: Vector3 = spots[k][0]
@@ -197,6 +216,282 @@ func _run_shots(dir: String) -> void:
 			var path := "%s/l%d-%02d.png" % [dir, lvl, k + 1]
 			img.save_png(path)
 			print("SHOT ", path)
+	get_tree().quit()
+
+func _run_day_shots(dir: String) -> void:
+	await get_tree().process_frame
+	DirAccess.make_dir_recursive_absolute(dir)
+	in_menu = false
+	menu_panel.hide()
+	menu_cam.current = false
+	player.camera.current = true
+	_set_hud_visible(false)
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	levels.start_new_game()
+	levels.minutes = 12.0 * 60.0
+	levels.load_level(1)
+	levels.refresh_sakineh()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var spots: Array = levels.shot_spots_day.get(1, [])
+	for k in spots.size():
+		await _shot_at(spots[k], "%s/day-%02d.png" % [dir, k + 1])
+	levels.found.append("sekine_mosque")
+	levels.refresh_sakineh()
+	await get_tree().process_frame
+	spots = levels.shot_spots_home.get(1, [])
+	for k in spots.size():
+		await _shot_at(spots[k], "%s/home-%02d.png" % [dir, k + 1])
+	# night again: she is asleep at home and her front door stays shut
+	levels.minutes = 22.0 * 60.0
+	levels.refresh_sakineh()
+	await get_tree().process_frame
+	spots = levels.shot_spots_sleep.get(1, [])
+	for k in spots.size():
+		await _shot_at(spots[k], "%s/sleep-%02d.png" % [dir, k + 1])
+	var shut: String = levels.sakineh_door_gate()
+	show_document("در خانهٔ بی‌بی سکینه", shut)
+	await _grab(dir + "/sleep-02-door.png")
+	_close_document()
+	get_tree().quit()
+
+func _shot_at(spot: Array, path: String) -> void:
+	var from: Vector3 = spot[0]
+	var to: Vector3 = spot[1]
+	player.position = from
+	player.velocity = Vector3.ZERO
+	var d := to - from
+	player.rotation.y = atan2(-d.x, -d.z)
+	player.pitch = atan2(d.y, Vector2(d.x, d.z).length())
+	player.camera.rotation.x = player.pitch
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().create_timer(0.3).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(path)
+	print("SHOT ", path)
+
+# ---------------------------------------------------------------- dev: overlap audit
+# Walks every level and reports props, characters and interactables that sit
+# inside a wall or inside one another. --overlap-audit
+
+func _meshes_under(node: Node) -> Array:
+	var res := []
+	if node is MeshInstance3D and node.mesh != null:
+		res.append(node)
+	for c in node.get_children():
+		res.append_array(_meshes_under(c))
+	return res
+
+# AABB of a node's meshes in the node's own space (before its own transform).
+func _local_aabb(node: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	var inv: Transform3D = node.global_transform.affine_inverse()
+	for mi in _meshes_under(node):
+		var t: Transform3D = inv * mi.global_transform
+		var a: AABB = t * mi.get_aabb()
+		if first:
+			out = a
+			first = false
+		else:
+			out = out.merge(a)
+	return out
+
+func _corners(a: AABB) -> Array:
+	var c := []
+	for i in 8:
+		c.append(a.position + Vector3(a.size.x if i & 1 else 0.0, a.size.y if i & 2 else 0.0, a.size.z if i & 4 else 0.0))
+	return c
+
+# Separating-axis test for two oriented boxes. Returns the penetration depth
+# (the smallest distance that would separate them); <= 0 means they are apart.
+# A is a local AABB plus its world transform, B half extents plus its transform.
+func _obb_pen(a: AABB, axf: Transform3D, b_half: Vector3, b_xf: Transform3D) -> float:
+	var a_c: Vector3 = axf * a.get_center()
+	var b_c: Vector3 = b_xf * Vector3.ZERO
+	var ab: Basis = axf.basis.orthonormalized()
+	var bb: Basis = b_xf.basis.orthonormalized()
+	var asc := Vector3(axf.basis.x.length(), axf.basis.y.length(), axf.basis.z.length())
+	var bsc := Vector3(b_xf.basis.x.length(), b_xf.basis.y.length(), b_xf.basis.z.length())
+	var ah := a.size * 0.5 * asc
+	var bh := b_half * bsc
+	var A := [ab.x, ab.y, ab.z]
+	var B := [bb.x, bb.y, bb.z]
+	var t: Vector3 = b_c - a_c
+	var axes := []
+	for i in 3:
+		axes.append(A[i])
+		axes.append(B[i])
+	for i in 3:
+		for j in 3:
+			var c: Vector3 = A[i].cross(B[j])
+			if c.length() > 1e-4:
+				axes.append(c.normalized())
+	var best := INF
+	for L in axes:
+		var ra := 0.0
+		var rb := 0.0
+		for i in 3:
+			ra += ah[i] * absf(A[i].dot(L))
+			rb += bh[i] * absf(B[i].dot(L))
+		var pen: float = ra + rb - absf(t.dot(L))
+		if pen <= 0.0:
+			return -1.0
+		if pen < best:
+			best = pen
+	return best
+
+func _collect_solids(node: Node, out: Array, skipped: Array) -> void:
+	if node is Interactable:
+		pass
+	elif node is StaticBody3D:
+		for c in node.get_children():
+			if c is CollisionShape3D and c.shape != null:
+				var sh: Shape3D = c.shape
+				var half := Vector3.ZERO
+				var ok := true
+				if sh is BoxShape3D:
+					half = sh.size * 0.5
+				elif sh is CylinderShape3D:
+					half = Vector3(sh.radius, sh.height * 0.5, sh.radius)
+				elif sh is SphereShape3D:
+					half = Vector3(sh.radius, sh.radius, sh.radius)
+				else:
+					ok = false
+				if ok:
+					out.append({"half": half, "xf": c.global_transform, "node": node})
+				else:
+					skipped.append(node.name)
+	for c in node.get_children():
+		_collect_solids(c, out, skipped)
+
+func _item_entry(node: Node3D, label: String, kind: String) -> Dictionary:
+	var a: AABB = _local_aabb(node)
+	if node.has_meta("bounds"):
+		a = node.get_meta("bounds")
+	return {"aabb": a, "xf": node.global_transform, "name": label, "kind": kind, "node": node}
+
+func _audit_level(index: int) -> int:
+	var world: Node3D = levels.world
+	var solids := []
+	var skipped := []
+	_collect_solids(world, solids, skipped)
+	var props := []
+	var figures := []
+	var inter := []
+	var stack := [world]
+	while stack.size() > 0:
+		var n: Node = stack.pop_back()
+		if n.has_meta("prop"):
+			props.append(_item_entry(n, String(n.get_meta("prop")), "prop"))
+		elif n.has_meta("figure"):
+			figures.append(_item_entry(n, String(n.get_meta("figure")), "figure"))
+		elif n is Interactable:
+			inter.append(_item_entry(n, "interactable", "interactable"))
+		for c in n.get_children():
+			stack.append(c)
+	var issues := 0
+	var T := 0.07
+	for f in figures:
+		print("AUDIT L%d figure %s visible=%s at %s euler %s bounds %s..%s" % [index, f.name, str(f.node.visible), _v(f.xf.origin), _v(f.xf.basis.get_euler() * 57.2958), _v(f.aabb.position), _v(f.aabb.end)])
+	for p in props:
+		for s in solids:
+			var d := _obb_pen(p.aabb, p.xf, s.half, s.xf)
+			if d > T:
+				issues += 1
+				print("AUDIT L%d prop %s inside solid at %s depth %.2f (solid %s at %s half %s euler %s prop half %s prop euler %s)" % [index, p.name, _v(p.xf.origin), d, s.node.name, _v(s.xf.origin), _v(s.half), _v(s.xf.basis.get_euler() * 57.2958), _v(p.aabb.size * 0.5), _v(p.xf.basis.get_euler() * 57.2958)])
+	for i in props.size():
+		for j in range(i + 1, props.size()):
+			var pb: Dictionary = props[j]
+			var d := _obb_pen(props[i].aabb, props[i].xf, pb.aabb.size * 0.5, pb.xf * Transform3D(Basis(), pb.aabb.get_center()))
+			if d > T:
+				issues += 1
+				print("AUDIT L%d prop %s overlaps prop %s at %s depth %.2f" % [index, props[i].name, pb.name, _v(props[i].xf.origin), d])
+	for f in figures:
+		for s in solids:
+			var d := _obb_pen(f.aabb, f.xf, s.half, s.xf)
+			if d > 0.04:
+				issues += 1
+				print("AUDIT L%d figure %s inside solid at %s depth %.2f (solid %s at %s half %s)" % [index, f.name, _v(f.xf.origin), d, s.node.name, _v(s.xf.origin), _v(s.half)])
+		for p in props:
+			var d := _obb_pen(f.aabb, f.xf, p.aabb.size * 0.5, p.xf * Transform3D(Basis(), p.aabb.get_center()))
+			if d > 0.04:
+				issues += 1
+				print("AUDIT L%d figure %s overlaps prop %s at %s depth %.2f (prop at %s)" % [index, f.name, p.name, _v(f.xf.origin), d, _v(p.xf.origin)])
+	var id_of := {}
+	for id in levels.items:
+		id_of[levels.items[id]] = id
+	for it in inter:
+		var c: Vector3 = it.xf * it.aabb.get_center()
+		var nm: String = str(id_of.get(it.node, "?"))
+		for s in solids:
+			var loc: Vector3 = s.xf.affine_inverse() * c
+			if absf(loc.x) < s.half.x - 0.02 and absf(loc.y) < s.half.y - 0.02 and absf(loc.z) < s.half.z - 0.02:
+				issues += 1
+				print("AUDIT L%d interactable %s center inside solid at %s (solid %s at %s half %s)" % [index, nm, _v(c), s.node.name, _v(s.xf.origin), _v(s.half)])
+				break
+	# the player spawn point must stand in open air
+	var pp: Vector3 = player.position + Vector3(0, 0.9, 0)
+	for s in solids:
+		var loc: Vector3 = s.xf.affine_inverse() * pp
+		if absf(loc.x) < s.half.x - 0.05 and absf(loc.y) < s.half.y - 0.05 and absf(loc.z) < s.half.z - 0.05:
+			issues += 1
+			print("AUDIT L%d player spawn inside solid at %s (solid %s at %s half %s)" % [index, _v(player.position), s.node.name, _v(s.xf.origin), _v(s.half)])
+			break
+	# level 3's corridor is a swept trimesh, so it is checked against its
+	# centreline instead: every prop must sit inside the 1.7 m half-width
+	if index == 3:
+		var qanat_pts: Array = load("res://scripts/world/qanat.gd").POINTS
+		var half_w: float = load("res://scripts/world/qanat.gd").HALF_W
+		for item in props:
+			var c: Vector3 = item.xf.origin
+			var off := 1e9
+			for i in qanat_pts.size() - 1:
+				var q: Vector2 = Geometry2D.get_closest_point_to_segment(Vector2(c.x, c.z), qanat_pts[i], qanat_pts[i + 1])
+				off = minf(off, q.distance_to(Vector2(c.x, c.z)))
+			var r: float = Vector2(item.aabb.size.x, item.aabb.size.z).length() * 0.5
+			if off + r > half_w:
+				issues += 1
+				print("AUDIT L3 prop %s at %s sits %.2f m off the tunnel centreline (half width %.2f, radius %.2f)" % [item.name, _v(c), off, half_w, r])
+		for item in inter:
+			var c2: Vector3 = item.xf.origin
+			var off2 := 1e9
+			for i in qanat_pts.size() - 1:
+				var q2: Vector2 = Geometry2D.get_closest_point_to_segment(Vector2(c2.x, c2.z), qanat_pts[i], qanat_pts[i + 1])
+				off2 = minf(off2, q2.distance_to(Vector2(c2.x, c2.z)))
+			if off2 > half_w + 0.12:
+				issues += 1
+				print("AUDIT L3 interactable %s at %s sits %.2f m off the tunnel centreline" % [str(id_of.get(item.node, "?")), _v(c2), off2])
+	print("AUDIT L%d props=%d figures=%d interactables=%d solids=%d skipped_shapes=%d issues=%d" % [index, props.size(), figures.size(), inter.size(), solids.size(), skipped.size(), issues])
+	return issues
+
+func _v(v: Vector3) -> String:
+	return "(%.2f, %.2f, %.2f)" % [v.x, v.y, v.z]
+
+func _overlap_audit() -> void:
+	await get_tree().process_frame
+	var total := 0
+	for i in range(1, 5):
+		levels.load_level(i)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		total += _audit_level(i)
+		if i == 1:
+			# also audit the daytime and the sleeping states of the village
+			levels.minutes = 12.0 * 60.0
+			levels.found.append("sekine_mosque")
+			levels.refresh_sakineh()
+			await get_tree().process_frame
+			print("AUDIT L1 daytime:")
+			total += _audit_level(1)
+			levels.minutes = 22.0 * 60.0
+			levels.refresh_sakineh()
+			await get_tree().process_frame
+			print("AUDIT L1 asleep:")
+			total += _audit_level(1)
+	print("AUDIT total issues=", total)
 	get_tree().quit()
 
 func _smoke_levels() -> void:
@@ -288,8 +583,7 @@ func _process(delta: float) -> void:
 		var t := int(levels.minutes)
 		clock.text = "%02d:%02d" % [t / 60, t % 60]
 		clock.visible = not is_paused and not in_menu and not document_open and not notebook_open
-		var day := clampf(1.0 - absf(levels.minutes / 60.0 - 12.0) / 7.0, 0.0, 1.0)
-		world_environment.environment.sky.sky_material.set_shader_parameter("day", day)
+		_apply_time_of_day()
 	if objective_tracker:
 		objective_tracker.visible = not is_paused and not in_menu and not document_open and not notebook_open and not ending_open
 	if debug_label and debug_label.visible:
@@ -357,19 +651,23 @@ func _build_world() -> void:
 	world_environment = WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.01, 0.015, 0.035)
+	env.background_color = NIGHT_SKY_BG
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.34, 0.36, 0.5)
-	env.ambient_light_energy = 0.8
+	env.ambient_light_color = NIGHT_AMBIENT
+	env.ambient_light_energy = 0.14
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.03, 0.04, 0.07)
-	env.fog_density = 0.022
+	env.fog_light_color = NIGHT_FOG
+	env.fog_density = 0.032
 	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 0.88
 	env.glow_enabled = true
-	env.glow_intensity = 0.35
-	env.glow_bloom = 0.08
+	env.glow_intensity = 0.5
+	env.glow_bloom = 0.06
+	env.glow_hdr_threshold = 1.1
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 0.95
 	world_environment.environment = env
 	add_child(world_environment)
 
@@ -407,6 +705,34 @@ func _build_clock() -> void:
 	clock.offset_top = 190
 	clock.offset_bottom = 240
 	ui_layer.add_child(clock)
+
+# 0 at night, 1 in the dusty daylight hours (about 06:30 to 18:30).
+# Only the open village (level 1) sees the sky; the interiors stay in the dark.
+func _day_factor() -> float:
+	if levels == null or levels.level != 1:
+		return 0.0
+	var h: float = levels.minutes / 60.0
+	var dawn := smoothstep(5.2, 7.4, h)
+	var dusk := 1.0 - smoothstep(17.6, 19.8, h)
+	return dawn * dusk
+
+func _apply_time_of_day() -> void:
+	var env := world_environment.environment
+	if env == null or env.sky == null:
+		return
+	var day := _day_factor()
+	if in_menu:
+		day = 0.0
+	env.ambient_light_color = NIGHT_AMBIENT.lerp(DAY_AMBIENT, day)
+	env.ambient_light_energy = lerpf(0.13, 0.30, day)
+	env.fog_light_color = NIGHT_FOG.lerp(DAY_FOG, day)
+	env.fog_density = lerpf(0.032, 0.027, day)
+	env.background_color = NIGHT_SKY_BG.lerp(DAY_SKY_BG, day)
+	env.sky.sky_material.set_shader_parameter("day", day)
+	if levels.sun != null and is_instance_valid(levels.sun):
+		levels.sun.light_color = MOON_COLOR.lerp(SUN_COLOR, day)
+		levels.sun.light_energy = lerpf(0.34, 0.52, day) + (0.12 if in_menu else 0.0)
+		levels.sun.rotation_degrees = Vector3(-46.0, 38.0, 0.0).lerp(Vector3(-58.0, 26.0, 0.0), day)
 
 # ---------------------------------------------------------------- UI helpers
 
@@ -1271,7 +1597,20 @@ func _smoke_story() -> void:
 	for id in ["book1", "photo", "tape1", "key", "basin"]:
 		await _take(id)
 	print("STORY found after village: ", levels.found)
-	levels.talk()
+	# night: Bi Bi Sakineh is asleep at home and not in the mosque
+	print("STORY clock=", int(levels.minutes / 60.0), " daytime=", levels.is_daytime(), " at_home=", levels.sakineh_at_home())
+	print("STORY night figures: sitting_visible=", levels.sek_home.visible, " asleep_visible=", levels.sek_home_sleep.visible, " mosque_visible=", levels.sek_mosque.visible)
+	print("STORY door at night: «", levels.sakineh_door_gate(), "»")
+	await _take("bed")
+	print("STORY after sleep: clock=", int(levels.minutes / 60.0), " daytime=", levels.is_daytime(), " at_home=", levels.sakineh_at_home())
+	print("STORY day figures: sitting_visible=", levels.sek_home.visible, " asleep_visible=", levels.sek_home_sleep.visible, " mosque_visible=", levels.sek_mosque.visible)
+	print("STORY door by day: «", levels.sakineh_door_gate(), "»")
+	levels.talk_mosque()
+	await get_tree().process_frame
+	if document_open:
+		_close_document()
+	print("STORY after mosque talk: found=", levels.found, " at_home=", levels.sakineh_at_home())
+	levels.talk_home()
 	await get_tree().process_frame
 	if choosing:
 		var btn: Button = choice_buttons[0]
@@ -1280,6 +1619,15 @@ func _smoke_story() -> void:
 		if document_open:
 			_close_document()
 	print("STORY after talk: trust=", levels.trust, " found=", levels.found)
+	# stepping out of the mosque after meeting her springs the threshold scare
+	player.position = Vector3(0.0, 1.0, -33.0)
+	await get_tree().process_frame
+	player.position = Vector3(0.0, 1.0, -29.0)
+	await get_tree().process_frame
+	await get_tree().create_timer(0.5, true).timeout
+	print("STORY mosque scare: flag=", levels.flags.get("mosque_scare", false), " camera children=", player.camera.get_child_count())
+	await get_tree().create_timer(1.0, true).timeout
+	print("STORY mosque scare after 1s: camera children=", player.camera.get_child_count())
 	await _take("bath_door")
 	print("STORY level after bath_door: ", levels.level)
 	await _take("clue")

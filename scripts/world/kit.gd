@@ -100,6 +100,53 @@ static func flat(color: Color, glow := false) -> StandardMaterial3D:
 	cache[key] = m
 	return m
 
+# A woven Persian-style carpet: crimson field, indigo border, repeating medallions.
+static func rug() -> StandardMaterial3D:
+	if cache.has("rug"):
+		return cache["rug"]
+	var size := 256
+	var img := Image.create(size, size, true, Image.FORMAT_RGB8)
+	var field := Color(0.34, 0.05, 0.05)
+	var border := Color(0.06, 0.08, 0.18)
+	var gold := Color(0.72, 0.55, 0.25)
+	var cream := Color(0.78, 0.7, 0.52)
+	var dark := Color(0.05, 0.025, 0.025)
+	for y in size:
+		for x in size:
+			var u := float(x) / size
+			var v := float(y) / size
+			var c := field
+			var edge := minf(minf(u, 1.0 - u), minf(v, 1.0 - v))
+			if edge < 0.03:
+				c = dark
+			elif edge < 0.105:
+				c = border
+				if int(edge * 256.0) % 9 < 3:
+					c = gold
+			elif edge < 0.125:
+				c = cream
+			else:
+				var gx := fposmod(u * 6.0, 1.0) - 0.5
+				var gy := fposmod(v * 4.0, 1.0) - 0.5
+				var d := absf(gx) + absf(gy) * 1.25
+				if d < 0.10:
+					c = gold if d < 0.045 else border
+				elif d < 0.12:
+					c = cream
+				elif d < 0.2 and int(u * 48.0 + v * 48.0) % 5 == 0:
+					c = field.darkened(0.3)
+			img.set_pixel(x, y, c)
+	img.generate_mipmaps()
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3(0.16, 0.16, 0.16)
+	m.roughness = 0.96
+	cache["rug"] = m
+	return m
+
 # ---------------------------------------------------------------- geometry
 
 static func mesh(parent: Node, m: Mesh, pos: Vector3, mat: Material) -> MeshInstance3D:
@@ -229,6 +276,7 @@ static func prop(parent: Node, role: String, pos: Vector3, yaw := 0.0, scl := 1.
 	n.rotation.y = yaw
 	n.scale = Vector3.ONE * scl
 	parent.add_child(n)
+	n.set_meta("prop", role)
 	if tint != Color.WHITE:
 		_tint(n, tint)
 	return n

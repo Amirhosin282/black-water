@@ -481,6 +481,44 @@ def stinger():
     return reverb((cl * 0.3 + ns).astype(np.float32), 1.2, 0.35)
 
 
+def jumpscare_demon(dur=3.1):
+    """A proper demonic jumpscare: sub-bass impact, a distorted falling roar with
+    throat roughness, an FM screech and a short reverse swell into the hit."""
+    n = int(dur * SR)
+    t = np.arange(n, dtype=np.float32) / SR
+    # 1) sub-bass impact
+    f_sub = 26.0 + 82.0 * np.exp(-t * 8.0)
+    sub = np.sin(2 * np.pi * np.cumsum(f_sub) / SR) * np.exp(-t * 2.6) * 1.5
+    # 2) distorted demonic roar: falling pitch with rough amplitude modulation
+    f0 = 196.0 * np.exp(-t * 0.6) + 54.0
+    f0 = f0 * (1.0 + 0.05 * np.sin(2 * np.pi * 6.3 * t) + 0.025 * np.sin(2 * np.pi * 17.0 * t))
+    ph = 2 * np.pi * np.cumsum(f0) / SR
+    saw = np.zeros(n, dtype=np.float32)
+    for k in range(1, 26):
+        saw += np.sin(k * ph + 0.31 * k) / k
+    growl = np.tanh(saw * 2.8) * 0.5
+    rough = 0.5 + 0.5 * np.sin(2 * np.pi * (31.0 + 10.0 * np.sin(2 * np.pi * 1.7 * t)) * t)
+    growl = (growl * rough).astype(np.float32)
+    # throat formants
+    voice = bandpass(growl, 150, 900) * 1.7 + bandpass(growl, 900, 2400) * 1.0 + bandpass(growl, 2400, 4200) * 0.45
+    # 3) high FM screech + tearing noise
+    f_sc = 1420.0 * np.exp(-t * 0.95) + 300.0
+    fm = np.sin(2 * np.pi * np.cumsum(f_sc) / SR + 3.6 * np.sin(2 * np.pi * 207.0 * t))
+    screech = fm * np.exp(-t * 2.0) * 0.45
+    screech += bandpass(noise(n), 2400, 7200) * np.exp(-t * 4.6) * 0.85
+    # 4) breathy burst at the onset
+    burst = bandpass(noise(n), 280, 3800) * np.exp(-t * 15.0) * 1.7
+    body = growl * 0.9 + voice * 0.95 + screech * 0.8 + sub + burst
+    env = np.clip(t / 0.012, 0, 1) * (0.5 + 0.5 * np.exp(-t * 1.25))
+    body = (body * env).astype(np.float32)
+    # 5) short reverse swell that leads into the hit
+    pre_n = int(0.3 * SR)
+    pre = bandpass(noise(pre_n), 180, 2000) * (np.linspace(0, 1, pre_n) ** 2.6) * 1.1
+    out = np.concatenate([pre.astype(np.float32), body])
+    out = reverb(out, 2.8, 0.42, decay=0.6)
+    return (np.tanh(out * 1.6) * 0.96).astype(np.float32)
+
+
 # ---------------------------------------------------------------- objects & UI
 
 def paper(dur=0.55, seed=21):
@@ -689,6 +727,11 @@ def main():
     if only == "music":
         print("done")
         return
+    if only in ("extra", "demon"):
+        save("jumpscare_demon", jumpscare_demon(), 0.97, "supernatural")
+        if only == "demon":
+            print("done")
+            return
     if only == "extra":
         save("bell", bell(), 0.8, "supernatural")
         save("gust", gust(), 0.7, "supernatural")
@@ -726,6 +769,7 @@ def main():
     save("breath", breath(), 0.6, "supernatural")
     save("heartbeat_loop", heartbeat(), 0.8, "supernatural")
     save("jumpscare_stinger", stinger(), 0.85, "supernatural")
+    save("jumpscare_demon", jumpscare_demon(), 0.97, "supernatural")
 
     save("paper", paper(), 0.7, "objects")
     save("book_open", book_open(), 0.75, "objects")

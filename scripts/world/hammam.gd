@@ -106,16 +106,16 @@ func build(owner) -> void:
 	wall(Vector3(3.15, 1.75, 4.0), Vector3(3.7, 3.5, 0.3), wall_mat)
 	# benches along both sides
 	for sx in [-1.0, 1.0]:
-		w.Kit.block(w.world, Vector3(sx * 4.4, 0.45, 7.4), Vector3(0.7, 0.1, 5.6), timber)
-		for k in [-2.4, 0.0, 2.4]:
+		w.Kit.block(w.world, Vector3(sx * 4.4, 0.45, 7.4), Vector3(0.7, 0.1, 4.4), timber)
+		for k in [-1.9, 0.0, 1.9]:
 			w.Kit.block(w.world, Vector3(sx * 4.4, 0.22, 7.4 + k), Vector3(0.55, 0.44, 0.18), stone_mat)
 		# pegs on the wall
 		for k in range(5):
 			w.Kit.block(w.world, Vector3(sx * 4.85, 1.9, 5.3 + k * 1.1), Vector3(0.12, 0.12, 0.34), timber)
-	w.Kit.prop(w.world, "cabinet", Vector3(-4.5, 0.0, 10.5), 0.0, 1.0)
-	w.Kit.prop(w.world, "cabinet", Vector3(4.5, 0.0, 10.5), 0.0, 0.95)
+	w.Kit.prop(w.world, "cabinet", Vector3(-3.9, 0.45, 10.12), 0.0, 1.0)
+	w.Kit.prop(w.world, "cabinet", Vector3(3.9, 0.45 * 0.95, 10.12), 0.0, 0.95)
 	w.Kit.prop(w.world, "barrel", Vector3(3.6, 0.0, 5.0), 0.4, 0.9)
-	w.Kit.prop(w.world, "crate", Vector3(-3.8, 0.0, 5.2), 0.2, 0.9)
+	w.Kit.prop(w.world, "crate", Vector3(-3.4, 0.17 * 0.9, 5.3), 0.2, 0.9)
 	light(Vector3(0, 2.7, 7.5), Color(1.0, 0.62, 0.32), 6.0, 1.1)
 	w.Kit.block(w.world, Vector3(0, 2.85, 7.5), Vector3(0.12, 0.12, 0.5), timber)
 	w.Kit.prop(w.world, "lantern", Vector3(0, 2.55, 7.5), 0.0, 0.7)
@@ -211,10 +211,15 @@ func build(owner) -> void:
 		w.Kit.cylinder(item, Vector3(0, 0.5, 0), 0.2, 0.17, 0.06, clay)
 		jar_prompt(i)
 
-	# ghost child near the far wall, visible until approached
-	w.ghost = Props.jinn()
-	w.ghost.position = Vector3(0, 1.05, -8.8)
+	# the child jinn in its qondāq, lying on the floor by the far wall, visible
+	# until the player comes close (world.gd hides it)
+	w.ghost = Props.swaddled_child()
+	w.ghost.position = Vector3(0.0, 0.015, -8.8)
+	w.ghost.rotation = Vector3(0.0, 0.12, 0.0)
 	w.world.add_child(w.ghost)
+	var rock: Tween = w.ghost.create_tween().set_loops()
+	rock.tween_property(w.ghost, "rotation:z", 0.05, 2.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	rock.tween_property(w.ghost, "rotation:z", -0.05, 2.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 	# if the puzzle was already solved before a reload, restore the notebook
 	if w.jars == [0, 1, 2] and "book2" not in w.found:
@@ -246,7 +251,8 @@ func build(owner) -> void:
 		[Vector3(3.8, 1.45, -7.8), Vector3(0, 1.0, -5.6)],
 		[Vector3(1.6, 1.25, -3.4), Vector3(0, 0.55, -5.8)],
 		[Vector3(0, 1.3, -11.0), Vector3(2.8, 0.8, -14.8)],
-		[Vector3(-3.4, 1.4, 8.6), Vector3(0, 1.2, 5.2)]
+		[Vector3(-3.4, 1.4, 8.6), Vector3(0, 1.2, 5.2)],
+		[Vector3(0.5, 0.95, -7.0), Vector3(0.0, 0.10, -8.8)]
 	]
 	# player spawn: just inside the door, facing the corridor
 	w.player.position = Vector3(0, 1.0, 9.2)
@@ -287,26 +293,32 @@ func _jumpscare() -> void:
 	await w.get_tree().create_timer(0.25, false).timeout
 	if w.level != 2 or w.player == null:
 		return
-	var g: Node3D = Props.jinn()
-	g.position = Vector3(0, -0.02, -0.7)
+	# the swaddled child, thrown at the lens: head end toward the camera
+	var g: Node3D = Props.swaddled_child(2.1)
+	g.position = Vector3(0.0, -0.30, -0.92)
+	g.rotation = Vector3(0.0, 0.0, 0.1)
 	w.player.camera.add_child(g)
 	if w.main and w.main.audio:
-		w.main.audio.play("supernatural/jumpscare_stinger.ogg", -3.0)
-		w.main.audio.play("supernatural/cry_child_distant.ogg", -6.0)
-	for pitch in [1.9, 2.7]:
-		var scream := AudioStreamPlayer.new()
+		# the real thing: a sub-bass impact and a distorted roar, not a cartoon scream
+		w.main.audio.play("supernatural/jumpscare_demon.ogg", 1.5, 1.0)
+		w.main.audio.play("supernatural/jumpscare_stinger.ogg", -9.0, 0.7)
+	for pitch in [0.82, 1.0]:
+		var growl := AudioStreamPlayer.new()
 		var s: AudioStream = null
 		if w.main and w.main.audio:
-			s = w.main.audio.stream_of("supernatural/wail.ogg")
+			s = w.main.audio.stream_of("supernatural/jumpscare_demon.ogg")
 		if s != null:
-			scream.stream = s
-			scream.pitch_scale = pitch
-			scream.volume_db = 2.0
-			scream.bus = "Ambience"
-			g.add_child(scream)
-			scream.play()
-	g.create_tween().tween_property(g, "position:z", -0.36, 0.9)
-	await w.get_tree().create_timer(1.2, false).timeout
+			growl.stream = s
+			growl.pitch_scale = pitch
+			growl.volume_db = -4.0
+			growl.bus = "Ambience"
+			g.add_child(growl)
+			growl.play()
+	var rush := g.create_tween().set_parallel(true)
+	rush.tween_property(g, "position:z", -0.46, 0.85).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	rush.tween_property(g, "rotation:z", -0.16, 0.85)
+	rush.tween_property(g, "rotation:x", 0.18, 0.85)
+	await w.get_tree().create_timer(1.25, false).timeout
 	if is_instance_valid(g):
 		g.queue_free()
 

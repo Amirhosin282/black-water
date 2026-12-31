@@ -78,7 +78,9 @@ func ribbon(points: Array, half_w: float, y_off: float, material: Material, cull
 	w.world.add_child(mi)
 	return mi
 
-func door(parent: Node3D, pos: Vector3, lock := "") -> Node3D:
+# `gate` is an optional Callable returning a message: while it returns a
+# non-empty string the door stays shut and the message is shown instead.
+func door(parent: Node3D, pos: Vector3, lock := "", gate := Callable()) -> Node3D:
 	var pivot := Node3D.new()
 	pivot.position = pos + Vector3(-0.65, 0, 0)
 	parent.add_child(pivot)
@@ -97,6 +99,12 @@ func door(parent: Node3D, pos: Vector3, lock := "") -> Node3D:
 	w.Kit.block(leaf, Vector3(0.45 * 1.0, 0, 0.07), Vector3(0.06, 0.06, 0.06), w.Kit.flat(Color(0.25, 0.2, 0.12)))
 	pivot.add_child(leaf)
 	leaf.used.connect(func():
+		if gate.is_valid():
+			var shut: String = gate.call()
+			if shut != "":
+				w.read(shut)
+				sfx("doors/door_locked.ogg", leaf.global_position)
+				return
 		if lock and lock not in w.found:
 			w.read("در قفل است. کلیدش پیش بی‌بی سکینه است.")
 			sfx("doors/door_locked.ogg", leaf.global_position)
@@ -114,7 +122,7 @@ func sfx(rel: String, pos: Vector3, vol := 0.0) -> void:
 # ---------------------------------------------------------------- houses
 
 # Local +z is the front. Returns the house root so interiors can be dressed.
-func house(at: Vector2, yaw: float, width: float, depth: float, tall: float, roof := true, lift := 0.0, lock := "") -> Node3D:
+func house(at: Vector2, yaw: float, width: float, depth: float, tall: float, roof := true, lift := 0.0, lock := "", gate := Callable()) -> Node3D:
 	var h := Node3D.new()
 	h.position = Vector3(at.x, height(at.x, at.y) + 0.03 + lift, at.y)
 	h.rotation.y = yaw
@@ -128,7 +136,7 @@ func house(at: Vector2, yaw: float, width: float, depth: float, tall: float, roo
 		solid(h, Vector3(s * 0.8, 1.2, depth / 2 + 0.05), Vector3(0.3, 2.4, 0.5), brick())
 	solid(h, Vector3(0, (tall + 2.25) / 2, depth / 2), Vector3(1.3, tall - 2.25, 0.4), wall)
 	w.Kit.arch(h, depth / 2 + 0.1, 1.9, 2.2, 0.55, brick(), 0.55)
-	door(h, Vector3(0, 0, depth / 2), lock)
+	door(h, Vector3(0, 0, depth / 2), lock, gate)
 	# a small wood-framed window beside the entrance
 	if width > 4.2:
 		var wx := width / 2.0 - 1.05
@@ -197,7 +205,7 @@ func ground() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(-28, 28):
-		for j in range(-36, 36):
+		for j in range(-47, 36):
 			for c in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
 				st.add_vertex(Vector3(i + c.x, height(i + c.x, j + c.y), j + c.y))
 	st.index()
@@ -213,40 +221,48 @@ func ground() -> void:
 # ---------------------------------------------------------------- dressing
 
 # Furnish a house interior. All positions are local to the house node.
+# Model origins are not all at their base: a cabinet's origin sits 0.45 above
+# its feet and a crate's 0.17, so those are lifted to stand on the floor.
+const LIFT := {"cabinet": 0.45, "crate": 0.17, "chest": 0.01, "dead_tree": 0.33, "shrub": 0.03}
+
+func stand(h: Node3D, role: String, pos: Vector3, yaw := 0.0, scl := 1.0) -> Node3D:
+	var p := pos + Vector3(0, LIFT.get(role, 0.0) * scl, 0)
+	return Kit_prop(h, role, p, yaw, scl)
+
 func dress(h: Node3D, kind: String, width: float, depth: float) -> void:
 	Kit_prop(h, "lantern", Vector3(width / 2 - 0.75, 1.7, -depth / 2 + 0.75), 0.0, 0.8)
 	match kind:
 		"table":
-			Kit_prop(h, "table", Vector3(-0.7, 0.0, -0.6), 0.3, 1.0)
-			Kit_prop(h, "chair", Vector3(0.35, 0.0, -0.5), -1.2, 1.0)
-			Kit_prop(h, "pot", Vector3(-width / 2 + 0.8, 0.0, -depth / 2 + 0.8), 0.4, 1.0)
-			Kit_prop(h, "vase", Vector3(width / 2 - 0.6, 0.0, -depth / 2 + 0.9), 1.0, 0.9)
+			stand(h, "table", Vector3(-0.7, 0.0, -0.6), 0.3, 1.0)
+			stand(h, "chair", Vector3(0.62, 0.0, -0.55), -1.2, 1.0)
+			stand(h, "pot", Vector3(-width / 2 + 0.8, 0.0, -depth / 2 + 0.8), 0.4, 1.0)
+			stand(h, "vase", Vector3(width / 2 - 0.6, 0.0, -depth / 2 + 0.9), 1.0, 0.9)
 		"cabinet":
-			Kit_prop(h, "cabinet", Vector3(-width / 2 + 0.9, 0.0, -depth / 2 + 0.4), 0.0, 0.9)
-			Kit_prop(h, "teapot", Vector3(-width / 2 + 0.9, 0.9, -depth / 2 + 0.45), 0.6, 1.0)
-			Kit_prop(h, "crate", Vector3(width / 2 - 0.8, 0.0, -depth / 2 + 0.7), 0.4, 1.0)
-			Kit_prop(h, "pot", Vector3(0.9, 0.0, -depth / 2 + 0.7), 0.0, 0.9)
+			stand(h, "cabinet", Vector3(-width / 2 + 1.1, 0.0, -depth / 2 + 0.72), 0.0, 0.9)
+			stand(h, "teapot", Vector3(width / 2 - 1.55, 0.0, -depth / 2 + 0.85), 0.6, 1.0)
+			stand(h, "crate", Vector3(width / 2 - 0.85, 0.0, -depth / 2 + 0.72), 0.4, 1.0)
+			stand(h, "pot", Vector3(0.6, 0.0, -depth / 2 + 0.7), 0.0, 0.9)
 		"chest":
-			Kit_prop(h, "chest", Vector3(-width / 2 + 0.9, 0.0, -depth / 2 + 0.6), 0.1, 1.0)
-			Kit_prop(h, "barrel", Vector3(width / 2 - 0.7, 0.0, -depth / 2 + 0.8), 0.2, 0.9)
-			Kit_prop(h, "vase", Vector3(width / 2 - 1.5, 0.0, -depth / 2 + 0.6), 0.0, 0.8)
+			stand(h, "chest", Vector3(-width / 2 + 1.1, 0.0, -depth / 2 + 0.6), 0.1, 1.0)
+			stand(h, "barrel", Vector3(width / 2 - 0.75, 0.0, -depth / 2 + 0.8), 0.2, 0.9)
+			stand(h, "vase", Vector3(width / 2 - 1.5, 0.0, -depth / 2 + 0.6), 0.0, 0.8)
 		"storage":
-			Kit_prop(h, "barrel", Vector3(-width / 2 + 0.9, 0.0, -depth / 2 + 0.9), 0.0, 1.0)
-			Kit_prop(h, "barrel", Vector3(-width / 2 + 1.5, 0.0, -depth / 2 + 0.4), 0.5, 0.9)
-			Kit_prop(h, "crate", Vector3(width / 2 - 0.9, 0.0, -depth / 2 + 0.7), 0.2, 1.0)
-			Kit_prop(h, "crate", Vector3(width / 2 - 0.8, 0.55, -depth / 2 + 0.7), 0.6, 0.7)
+			stand(h, "barrel", Vector3(-width / 2 + 0.9, 0.0, -depth / 2 + 0.9), 0.0, 1.0)
+			stand(h, "barrel", Vector3(-width / 2 + 1.5, 0.0, -depth / 2 + 0.82), 0.5, 0.9)
+			stand(h, "crate", Vector3(width / 2 - 0.9, 0.0, -depth / 2 + 0.75), 0.2, 1.0)
+			stand(h, "crate", Vector3(width / 2 - 0.9, 0.60, -depth / 2 + 0.75), 0.6, 0.7)
 		"ruin":
-			Kit_prop(h, "dead_tree", Vector3(0.5, 0.0, -0.6), 0.4, 0.9)
+			stand(h, "dead_tree", Vector3(0.0, 0.0, -1.2), 0.0, 0.9)
 		"sakineh":
-			Kit_prop(h, "pot", Vector3(-width / 2 + 0.8, 0.0, -depth / 2 + 0.7), 0.0, 1.0)
-			Kit_prop(h, "teapot", Vector3(-0.6, 0.0, -1.4), 0.0, 1.0)
-			Kit_prop(h, "vase", Vector3(width / 2 - 0.7, 0.0, -depth / 2 + 0.7), 0.2, 1.0)
+			stand(h, "pot", Vector3(-width / 2 + 0.8, 0.0, -depth / 2 + 0.7), 0.0, 1.0)
+			stand(h, "teapot", Vector3(-0.6, 0.0, -1.4), 0.0, 1.0)
+			stand(h, "vase", Vector3(width / 2 - 0.55, 0.0, -depth / 2 + 1.65), 0.2, 1.0)
 		"rich":
-			Kit_prop(h, "table", Vector3(1.4, 0.0, 0.4), -0.2, 1.05)
-			Kit_prop(h, "cabinet", Vector3(-width / 2 + 0.9, 0.0, -depth / 2 + 0.4), 0.0, 0.95)
-			Kit_prop(h, "chair", Vector3(2.2, 0.0, 0.5), 2.2, 1.0)
-			Kit_prop(h, "vase", Vector3(-width / 2 + 1.9, 0.0, -depth / 2 + 0.6), 0.0, 1.0)
-			Kit_prop(h, "crate", Vector3(width / 2 - 0.8, 0.0, -depth / 2 + 0.8), 0.1, 0.9)
+			stand(h, "table", Vector3(1.4, 0.0, 0.4), -0.2, 1.05)
+			stand(h, "cabinet", Vector3(-width / 2 + 1.1, 0.0, -depth / 2 + 0.75), 0.0, 0.95)
+			stand(h, "chair", Vector3(2.2, 0.0, 0.5), 2.2, 1.0)
+			stand(h, "vase", Vector3(-width / 2 + 1.9, 0.0, -depth / 2 + 0.6), 0.0, 1.0)
+			stand(h, "crate", Vector3(width / 2 - 0.85, 0.0, -depth / 2 + 0.8), 0.1, 0.9)
 
 func Kit_prop(parent: Node, role: String, pos: Vector3, yaw := 0.0, scl := 1.0) -> Node3D:
 	return w.Kit.prop(parent, role, pos, yaw, scl)
@@ -265,6 +281,9 @@ func build(owner) -> void:
 	]
 	for s in spots:
 		s.append(noise.get_noise_2d(s[0].x, s[0].y) * 0.6 + 0.2)
+	var mosque_y := noise.get_noise_2d(0.0, -36.0) * 0.6 + 0.2
+	spots.append([Vector2(0.0, -36.0), Vector2(10.5, 9.5), mosque_y])
+	spots.append([Vector2(15.2, -31.15), Vector2(4.4, 6.4), noise.get_noise_2d(15.2, -31.15) * 0.6 + 0.2])
 	pads = spots
 	ground()
 
@@ -275,7 +294,8 @@ func build(owner) -> void:
 	dress(h2, "cabinet", 5, 5)
 	var h3 := house(Vector2(11, 1), -WEST, 4.6, 5, 3.3)
 	dress(h3, "chest", 4.6, 5)
-	var sak := house(Vector2(-10, -3), WEST + 0.1, 6, 5, 3.1)
+	# Bi Bi Sakineh's house: at night, while she sleeps, the door does not open
+	var sak := house(Vector2(-10, -3), WEST + 0.1, 6, 5, 3.1, true, 0.0, "", w.sakineh_door_gate)
 	dress(sak, "sakineh", 6, 5)
 	var store := house(Vector2(-12, -18), WEST - 0.15, 5, 5, 3.6)
 	dress(store, "storage", 5, 5)
@@ -300,7 +320,8 @@ func build(owner) -> void:
 	wall_line([Vector2(8, 10), Vector2(5, 6), Vector2(8, 4)])
 	wall_line([Vector2(-7, -7), Vector2(-4, -12), Vector2(-9, -15)])
 	wall_line([Vector2(-9, -21), Vector2(-6, -25), Vector2(-5, -28)])
-	wall_line([Vector2(-27, -35), Vector2(-25, 0), Vector2(-27, 35), Vector2(27, 35), Vector2(25, 0), Vector2(27, -35), Vector2(-27, -35)])
+	# the outer wall runs behind the mosque now (it used to cut straight through the hall)
+	wall_line([Vector2(-27, -44.5), Vector2(-25, 0), Vector2(-27, 35), Vector2(27, 35), Vector2(25, 0), Vector2(27, -44.5), Vector2(-27, -44.5)])
 
 	# Sabaat: covered passages over the street.
 	for p in [Vector2(0, 7), Vector2(-1, -10)]:
@@ -338,20 +359,22 @@ func build(owner) -> void:
 		[[0.8, -18.0], [-4.0, -17.9], [-9.0, -18.0]],
 		[[1.1, 9.0], [-4.0, 9.2], [-11.9, 9.0]],
 		[[1.7, 3.0], [9.0, 3.1], [16.0, 3.0]],
-		[[0.9, -17.0], [5.0, -17.4], [9.5, -17.6]],
-		[[-1.0, -8.5], [4.2, -8.9], [9.5, -8.6]]
+		[[0.9, -17.0], [4.2, -17.4]],
+		[[3.4, -23.8], [8.0, -24.1], [13.0, -24.2], [18.2, -24.2]]
 	]
 	for sl in side_lanes:
 		var pts: Array = []
 		for q in sl:
 			pts.append(Vector2(q[0], q[1]))
 		ribbon(pts, 0.78, 0.032, mat("cobble_path", Color(0.58, 0.52, 0.45), 0.42), false)
+	# the side alley that runs east to the old bathhouse, wide enough to walk
+	ribbon([Vector2(3.4, -23.8), Vector2(8.0, -24.1), Vector2(13.0, -24.2), Vector2(18.2, -24.2)], 1.15, 0.03, mat("cobble_path", Color(0.6, 0.54, 0.46), 0.42), false)
 	# the last stretch down to the bathhouse door
 	ribbon([Vector2(0.4, -22.0), Vector2(0.1, -25.0), Vector2(0.0, -27.2)], 1.25, 0.032, mat("cobble_path", Color(0.6, 0.54, 0.46), 0.42), false)
 
 	# Lane lanterns (warm, flickering).
 	for p in [Vector2(-4.6, 25), Vector2(5.2, 17), Vector2(-4.2, 12), Vector2(6.6, 3), Vector2(-3.8, -3),
-			Vector2(6.0, -8), Vector2(-2.5, -16), Vector2(4.4, -24), Vector2(-1.0, 31)]:
+			Vector2(9.5, -23.9), Vector2(-2.5, -16), Vector2(4.4, -24), Vector2(-1.0, 31)]:
 		var y := height(p.x, p.y)
 		w.Kit.block(w.world, Vector3(p.x, y + 1.55, p.y), Vector3(0.16, 0.5, 0.16), wood())
 		var l: OmniLight3D = w.lamp(Vector3(p.x, y + 2.0, p.y), Color(1.0, 0.62, 0.32), 6.5)
@@ -361,32 +384,27 @@ func build(owner) -> void:
 
 	# Scattered props in the alleys: pots, baskets, fallen crates.
 	var alley_props := [
-		["pot", Vector3(-7.4, 0, 20.5), 0.4, 1.0], ["barrel", Vector3(8.4, 0, 13.2), 0.0, 1.0],
+		["pot", Vector3(-6.0, 0, 20.5), 0.4, 1.0], ["barrel", Vector3(8.4, 0, 13.2), 0.0, 1.0],
 		["crate", Vector3(-6.8, 0, 9.6), 0.7, 0.9], ["vase", Vector3(8.9, 0, 4.0), 0.2, 1.0],
-		["pot", Vector3(-8.3, 0, -1.0), 1.0, 1.1], ["barrel", Vector3(-10.6, 0, -15.8), 0.0, 1.0],
-		["crate", Vector3(8.6, 0, -19.0), 0.4, 1.0], ["shrub", Vector3(6.4, 0, 21.0), 0.0, 1.0],
-		["shrub", Vector3(-6.2, 0, 15.5), 0.8, 1.1], ["dead_tree", Vector3(-14.5, 0, 15.8), 0.6, 1.0],
-		["shrub", Vector3(9.9, 0, -26.0), 0.3, 1.0], ["barrel", Vector3(4.0, 0, -27.2), 0.0, 0.9]
+		["pot", Vector3(-8.3, 0, -1.0), 1.0, 1.1], ["barrel", Vector3(-11.0, 0, -13.2), 0.0, 1.0],
+		["crate", Vector3(8.6, 0, -19.0), 0.4, 1.0], ["shrub", Vector3(3.4, 0, 23.2), 0.0, 0.5],
+		["shrub", Vector3(-3.4, 0, 17.0), 0.3, 0.55], ["dead_tree", Vector3(-18.6, 0, 15.5), 0.6, 1.0],
+		["shrub", Vector3(-4.4, 0, -23.0), 0.2, 0.5], ["barrel", Vector3(4.0, 0, -27.2), 0.0, 0.9],
+		["crate", Vector3(16.6, 0, -23.4), 0.5, 0.85], ["pot", Vector3(6.2, 0, -25.3), 0.3, 1.0]
 	]
 	for ap in alley_props:
 		var apx: float = ap[1].x
 		var apz: float = ap[1].z
-		Kit_prop(w.world, ap[0], Vector3(apx, height(apx, apz), apz), ap[2], ap[3])
+		Kit_prop(w.world, ap[0], Vector3(apx, height(apx, apz) + LIFT.get(ap[0], 0.0) * ap[3], apz), ap[2], ap[3])
 
-	# --- The bathhouse (exterior only; interior is its own chapter)
-	var by := height(0, -29)
-	solid(w.world, Vector3(0, by + 1.7, -30), Vector3(10, 4, 6), brick(Color(0.85, 0.7, 0.55)))
-	for x in [-2.7, 0.0, 2.7]:
-		var dome := SphereMesh.new()
-		dome.radius = 1.6 if x == 0.0 else 1.2
-		dome.height = dome.radius
-		dome.is_hemisphere = true
-		w.Kit.mesh(w.world, dome, Vector3(x, by + 3.7, -30), mud(0.9))
-	w.Kit.arch(w.world, -26.9, 3.0, by + 2.4, 1.1, mat("cobble_path"))
+	# --- the grand mosque at the head of the lane (where the bathhouse once stood)
+	build_mosque(mosque_y)
+	# --- the old bathhouse, now tucked into the eastern side alley
+	var by := height(15.2, -24.4)
+	build_bathhouse_alley(by)
 	var dark: StandardMaterial3D = w.glow(Color(0.01, 0.01, 0.02))
 	for hh in [h2, sak, h1]:
 		w.Kit.badgir(hh, Vector3(-1.4, 3.0, -1.4), mud(), dark)
-	w.lamp(Vector3(0, by + 2.5, -26.0), Color(0.55, 0.7, 1.0), 7.0)
 
 	# Ramp to a rooftop.
 	var top := h3.position.y + 3.4
@@ -397,14 +415,16 @@ func build(owner) -> void:
 
 	build_rahman_house(sak)
 
-	# Moonlight.
+	# Moonlight: dim, cold, with real shadows (main.gd drives colour/energy by the clock).
 	var moon := DirectionalLight3D.new()
 	moon.rotation = Vector3(-0.8, 0.6, 0)
-	moon.light_color = Color(0.72, 0.62, 0.78)
-	moon.light_energy = 0.95
+	moon.light_color = Color(0.60, 0.55, 0.84)
+	moon.light_energy = 0.34
 	moon.shadow_enabled = true
-	moon.directional_shadow_max_distance = 40.0
+	moon.shadow_blur = 1.6
+	moon.directional_shadow_max_distance = 55.0
 	w.world.add_child(moon)
+	w.sun = moon
 
 	w.dust(Vector3(14, 1.2, 20), 120)
 
@@ -414,7 +434,8 @@ func build(owner) -> void:
 	w.player.camera.rotation = Vector3.ZERO
 	w.player.pitch = 0.0
 	if w.spawn == "bath":
-		w.player.position = Vector3(0, height(0, -25) + 1.0, -25)
+		w.player.position = Vector3(15.2, height(15.2, -23.2) + 1.0, -23.2)
+		w.player.rotation = Vector3.ZERO
 
 	# --- story objects in the village
 	_build_village_story(sak, by)
@@ -422,11 +443,28 @@ func build(owner) -> void:
 	w.shot_spots[1] = [
 		[Vector3(0, 1.25, 29), Vector3(0, 2.2, 0)],
 		[Vector3(-0.6, 1.5, 14), Vector3(0.6, 2.2, 2)],
-		[Vector3(9.5, 1.6, -3.0), Vector3(20.5, 2.2, -13.0)],
+		[Vector3(1.5, 1.55, -19.0), Vector3(0.0, 4.2, -30.2)],
+		[Vector3(0, 1.5, -30.8), Vector3(0, 2.2, -43.0)],
+		[Vector3(5.2, 1.5, -38.5), Vector3(1.0, 1.2, -35.0)],
+		[Vector3(10.4, 1.55, -23.0), Vector3(15.2, 1.6, -25.9)],
 		[main_hall.to_global(Vector3(0, 1.4, 1.6)), main_hall.to_global(Vector3(-1.5, 0.9, -1.6))],
 		[upper.to_global(Vector3(0.5, 1.4, 1.0)), upper.to_global(Vector3(2.4, 0.5, -0.8))],
 		[sak.to_global(Vector3(0, 1.45, 1.9)), sak.to_global(Vector3(0.4, 1.1, -1.2))],
 		[Vector3(-4, 9.0, 20.0), Vector3(5, 1.0, -14.0)]
+	]
+	# extra daytime shots (--shots-day): the mosque with Bi Bi Sakineh, then her house
+	w.shot_spots_day[1] = [
+		[Vector3(1.5, 1.55, -19.0), Vector3(0.0, 4.2, -30.2)],
+		[Vector3(0.0, 1.6, -30.8), Vector3(0.0, 1.8, -40.0)],
+		[Vector3(2.3, 1.5, -32.5), Vector3(2.3, 1.15, -35.0)],
+		[Vector3(0.0, 1.6, -36.5), Vector3(0.0, 1.7, -44.0)]
+	]
+	w.shot_spots_home[1] = [
+		[sak.to_global(Vector3(0, 1.4, 1.8)), sak.to_global(Vector3(0.35, 0.62, -1.25))],
+		[sak.to_global(Vector3(1.7, 1.25, 1.0)), sak.to_global(Vector3(0.35, 0.55, -1.25))]
+	]
+	w.shot_spots_sleep[1] = [
+		[sak.to_global(Vector3(0.5, 1.3, 1.4)), sak.to_global(Vector3(1.5, 0.22, -1.75))]
 	]
 
 # Rahman's mansion: courtyard, hall, upper room, guest room, locked well shed.
@@ -455,29 +493,29 @@ func build_rahman_house(sak: Node3D) -> void:
 	w.use("basin", howz + Vector3(0, 0.2, 0), Vector3(2.9, 0.05, 2.9), Color.BLACK, "نگاه کردن به حوض", func(): w.listen("basin", "در آب حوض، پنجره‌ی طبقه‌ی بالا روشن است؛ اما آن بالا تاریک است."))
 	w.items["basin"].get_child(0).material_override = w.Kit.water()
 
-	# courtyard props
-	Kit_prop(w.world, "dead_tree", Vector3(13.4, base, -11.4), 0.6, 1.1)
-	Kit_prop(w.world, "pot", Vector3(11.0, base, -17.6), 0.0, 1.1)
-	Kit_prop(w.world, "vase", Vector3(17.4, base, -18.6), 0.2, 1.0)
-	Kit_prop(w.world, "table", Vector3(17.8, base, -17.4), 0.4, 1.0)
-	Kit_prop(w.world, "chair", Vector3(17.6, base, -16.4), 2.6, 1.0)
+	# courtyard props (clear of the walls, the howz and the well shed)
+	stand(w.world, "dead_tree", Vector3(14.8, base, -10.5), 0.6, 1.1)
+	stand(w.world, "pot", Vector3(13.6, base, -19.4), 0.0, 1.1)
+	stand(w.world, "vase", Vector3(15.2, base, -20.6), 0.2, 1.0)
+	stand(w.world, "table", Vector3(16.1, base, -16.7), 0.4, 1.0)
+	stand(w.world, "chair", Vector3(15.0, base, -16.4), 2.6, 1.0)
 
 	# main hall interior dressing
-	Kit_prop(main_hall, "table", Vector3(-2.6, 0.0, -1.6), 0.2, 1.05)
-	Kit_prop(main_hall, "chair", Vector3(-2.6, 0.0, -0.6), 0.0, 1.0)
-	Kit_prop(main_hall, "cabinet", Vector3(3.1, 0.0, -2.4), PI, 0.95)
-	Kit_prop(main_hall, "crate", Vector3(2.4, 0.0, -2.5), 0.1, 0.9)
-	Kit_prop(main_hall, "vase", Vector3(-4.0, 0.0, -2.4), 0.0, 1.0)
+	stand(main_hall, "table", Vector3(-2.6, 0.0, -1.6), 0.2, 1.05)
+	stand(main_hall, "chair", Vector3(-2.6, 0.0, -0.45), 0.0, 1.0)
+	stand(main_hall, "cabinet", Vector3(3.0, 0.0, -1.55), PI, 0.95)
+	stand(main_hall, "crate", Vector3(1.5, 0.0, -2.3), 0.1, 0.9)
+	stand(main_hall, "vase", Vector3(-4.0, 0.0, -2.4), 0.0, 1.0)
 	w.Kit.prop(main_hall, "lantern", Vector3(-4.0, 2.1, 2.2), 0.0, 0.85)
 
 	# upper room: bed, photo, cabinet
-	Kit_prop(upper, "cabinet", Vector3(3.4, 0.0, -1.55), PI, 0.85)
+	stand(upper, "cabinet", Vector3(3.4, 0.0, 1.2), PI, 0.85)
 	w.Kit.block(upper, Vector3(2.8, 0.2, -0.5), Vector3(1.2, 0.12, 2.2), w.Kit.surface(Color(0.4, 0.08, 0.07), 8, 8))
 
 	# guest room: rug + table
-	Kit_prop(guest, "table", Vector3(0.9, 0.0, -0.9), 0.2, 1.0)
-	Kit_prop(guest, "chair", Vector3(-0.6, 0.0, -0.8), 0.4, 1.0)
-	Kit_prop(guest, "pot", Vector3(1.7, 0.0, -1.3), 0.0, 0.9)
+	stand(guest, "table", Vector3(0.9, 0.0, -0.9), 0.2, 1.0)
+	stand(guest, "chair", Vector3(-0.6, 0.0, -0.8), 0.4, 1.0)
+	stand(guest, "pot", Vector3(1.7, 0.0, -1.3), 0.0, 0.9)
 
 	# --- story items
 	# book 1 on the hall table
@@ -490,13 +528,11 @@ func build_rahman_house(sak: Node3D) -> void:
 	w.pickup_item("tape1", guest.to_global(Vector3(0.9, 0.95, -0.9)), Vector3(0.3, 0.07, 0.2), "برداشتن نوار مریم",
 		"صدای خش‌دار نوار:\n«رحمان، تو قول داده بودی دیگر آب را باز نکنی.\nمن هنوز صدایشان را می‌شنوم... هنوز صدای بچه‌ها را می‌شنوم.»")
 	# the rusty key in the hall cabinet
-	w.pickup_item("key", main_hall.to_global(Vector3(3.1, 1.2, -2.35)), Vector3(0.3, 0.12, 0.2), "برداشتن کلید زنگ‌زده",
+	w.pickup_item("key", main_hall.to_global(Vector3(1.5, 0.62, -2.3)), Vector3(0.3, 0.12, 0.2), "برداشتن کلید زنگ‌زده",
 		"کلیدی زنگ‌زده به شکل عصا. روی آن با میخ خراشیده شده:\n«حمام — اتاق سرویس»")
 	# checkpoint: sleeping on the upper floor
-	w.use("bed", upper.to_global(Vector3(2.8, 0.46, -1.2)), Vector3(0.9, 0.2, 0.45), Color(0.8, 0.75, 0.65), "خوابیدن و ذخیره‌ی بازی", func():
-		w.minutes = fmod(w.minutes + 180.0, 1440.0)
-		w.save_game()
-		w.read("چند ساعت خوابیدی. بازی ذخیره شد."))
+	w.use("bed", upper.to_global(Vector3(2.8, 0.46, -1.2)), Vector3(0.9, 0.2, 0.45), Color(0.8, 0.75, 0.65), "خوابیدن تا صبح و ذخیره‌ی بازی", func():
+		w.sleep_until_morning())
 	# the well shed leading down into the qanat
 	w.use("qanat", well.to_global(Vector3(0, 0.2, -0.8)), Vector3(1.6, 0.25, 1.6), Color(0.01, 0.01, 0.015), "پایین رفتن به قنات", func():
 		if "book2" in w.found:
@@ -506,18 +542,207 @@ func build_rahman_house(sak: Node3D) -> void:
 	w.items["qanat"].get_child(0).material_override = w.Kit.water()
 
 func _build_village_story(sak: Node3D, by: float) -> void:
-	# Bi Bi Sakineh sitting in her room
-	var sek: Node3D = Props.sekine(w.world)
-	sek.position = sak.to_global(Vector3(0.4, 0.62, -1.2))
-	sek.rotation.y = PI * 0.9
-	w.use("sekine", sak.to_global(Vector3(0.4, 1.0, -1.2)), Vector3(0.7, 1.4, 0.6), Color(0.08, 0.07, 0.1), "حرف زدن با بی‌بی سکینه", w.talk)
-	w.items["sekine"].get_child(0).hide()
-	# the bathhouse door
-	w.use("bath_door", Vector3(0, by + 1.15, -26.9), Vector3(1.3, 2.3, 0.15), Color(0.28, 0.15, 0.07), "ورود به حمام", func():
+	# --- Bi Bi Sakineh: by day she sits in the mosque, at night she sleeps at home.
+	sek_mosque = Props.sekine(w.world)
+	sek_mosque.position = Vector3(2.3, mosque_y, -35.0)
+	sek_mosque.rotation.y = 0.0
+	w.sek_mosque = sek_mosque
+	# at home she sits on the floor in her chador, facing the door; asleep she
+	# lies on her side against the back wall
+	sek_home = Props.sekine(w.world, true)
+	home_pos = sak.to_global(Vector3(0.35, 0.02, -1.25))
+	home_yaw = sak.rotation.y + 0.22
+	sek_home.position = home_pos
+	sek_home.rotation.y = home_yaw
+	w.sek_home = sek_home
+	# asleep she lies curled on her side against the back wall
+	w.sek_home_sleep = Props.sekine(w.world, true)
+	w.sek_home_sleep.position = sak.to_global(Vector3(2.05, 0.02 + 0.36, -1.75))
+	w.sek_home_sleep.rotation = Vector3(0.0, home_yaw, 1.45)
+	w.sek_home_sleep.visible = false
+	w.home_pos = home_pos
+	w.home_yaw = home_yaw
+	w.use("sekine_mosque", Vector3(2.3, mosque_y + 1.05, -35.0), Vector3(0.9, 1.85, 0.8), Color(0.08, 0.07, 0.1), "حرف زدن با بی‌بی سکینه", w.talk_mosque)
+	w.items["sekine_mosque"].get_child(0).hide()
+	w.use("sekine_home", sak.to_global(Vector3(0.35, 0.62, -1.25)), Vector3(0.95, 1.25, 0.95), Color(0.08, 0.07, 0.1), "حرف زدن با بی‌بی سکینه", w.talk_home)
+	w.items["sekine_home"].get_child(0).hide()
+	# the bathhouse door, down the eastern side alley
+	w.use("bath_door", Vector3(15.2, by + 1.15, -25.72), Vector3(1.3, 2.3, 0.18), Color(0.28, 0.15, 0.07), "ورود به حمام", func():
 		if "key" not in w.found:
 			w.read("در حمام با قفل زنگ‌زده بسته شده است. کلید اتاق سرویس کجاست؟")
-			sfx("doors/door_locked.ogg", Vector3(0, by + 1.2, -26.9))
+			sfx("doors/door_locked.ogg", Vector3(15.2, by + 1.2, -25.6))
 		elif "sekine" not in w.found:
-			w.read("پیش از وارد شدن، باید بدانی در حمام چه گذشته است. با بی‌بی سکینه حرف بزن.")
+			w.read("پیش از وارد شدن، باید بدانی در حمام چه گذشته است. اول به خانهٔ بی‌بی سکینه برو.")
 		else:
 			w.goto(2))
+	w.refresh_sakineh()
+
+# ---------------------------------------------------------------- mosque
+
+var mosque_y := 0.0
+var mosque_at := Vector3.ZERO
+var sek_mosque: Node3D
+var sek_home: Node3D
+var home_pos := Vector3.ZERO
+var home_yaw := 0.0
+
+# The grand mosque of Saraban: a tall tiled portal with two minarets, a domed
+# shabestan with a forest of columns, a mihrab and a minbar — lit warm and
+# always open, the one place in the village that never goes dark.
+func build_mosque(base_y: float) -> void:
+	mosque_y = base_y
+	mosque_at = Vector3(0.0, base_y + 12.0, -30.4)
+	w.mosque_at = mosque_at
+	var m := Node3D.new()
+	m.name = "Mosque"
+	m.position = Vector3(0, base_y, 0)
+	w.world.add_child(m)
+	var brick_m := brick(Color(0.92, 0.76, 0.58))
+	var brick_dark := brick(Color(0.72, 0.58, 0.44))
+	var tile_m := mat("bath_tile", Color(0.22, 0.36, 0.46), 0.6)
+	var plaster_m := mat("plaster", Color(0.86, 0.78, 0.64), 0.35)
+	var carpet: StandardMaterial3D = w.Kit.rug()
+	var warm := Color(1.0, 0.64, 0.34)
+
+	# --- plinth (flush with the lane, no step to trip on)
+	solid(m, Vector3(0, -0.16, -36.0), Vector3(19.6, 0.32, 18.4), mat("old_brick", Color(0.62, 0.5, 0.42)))
+
+	# --- portal (pishtaq): 10 m tall wall with a deep pointed arch
+	for sx in [-1.0, 1.0]:
+		solid(m, Vector3(sx * 5.6, 5.0, -30.2), Vector3(6.8, 10.0, 0.8), brick_m)
+	solid(m, Vector3(0, 7.05, -30.2), Vector3(4.4, 5.9, 0.8), brick_m)
+	var arch_frame := Node3D.new()
+	arch_frame.position = Vector3(0, 0, -29.75)
+	m.add_child(arch_frame)
+	w.Kit.arch(arch_frame, 0.0, 5.0, 3.9, 1.7, tile_m, 0.7)
+	for sx in [-1.0, 1.0]:
+		w.Kit.block(m, Vector3(sx * 2.75, 5.2, -29.72), Vector3(0.55, 10.4, 0.2), tile_m)
+	w.Kit.block(m, Vector3(0, 9.9, -29.72), Vector3(6.1, 0.6, 0.2), tile_m)
+	# glowing calligraphy band across the portal
+	w.Kit.block(m, Vector3(0, 8.3, -29.7), Vector3(4.2, 0.75, 0.12), w.glow(Color(0.95, 0.72, 0.32)))
+	for i in 9:
+		w.Kit.block(m, Vector3(-1.8 + i * 0.45, 8.3, -29.62), Vector3(0.09, 0.62, 0.08), w.Kit.flat(Color(0.06, 0.04, 0.02)))
+	# two flanking lanterns on the portal
+	for sx in [-1.0, 1.0]:
+		w.Kit.prop(m, "lantern", Vector3(sx * 2.95, 3.1, -29.55), 0.0, 0.85)
+		w.Kit.mesh(m, _glow_orb(), Vector3(sx * 2.95, 3.16, -29.5), w.glow(warm))
+		var pl: OmniLight3D = w.lamp(m.to_global(Vector3(sx * 2.95, 3.2, -29.4)), warm, 7.5)
+		pl.set_meta("base", 1.15)
+
+	# --- two minarets
+	for sx in [-1.0, 1.0]:
+		var mx: float = sx * 5.3
+		w.Kit.cylinder(m, Vector3(mx, 6.2, -30.6), 0.62, 0.86, 12.4, brick_m, 14)
+		w.Kit.cylinder(m, Vector3(mx, 9.4, -30.6), 0.98, 0.98, 0.3, brick_dark, 14)
+		w.Kit.cylinder(m, Vector3(mx, 9.75, -30.6), 0.66, 0.66, 0.5, tile_m, 14)
+		w.Kit.cylinder(m, Vector3(mx, 12.9, -30.6), 0.2, 0.66, 1.3, tile_m, 12)
+		w.Kit.ball(m, Vector3(mx, 13.7, -30.6), 0.2, w.glow(warm))
+		var ml: OmniLight3D = w.lamp(m.to_global(Vector3(mx, 10.3, -30.0)), warm, 9.0)
+		ml.set_meta("base", 0.9)
+
+	# --- shabestan shell: side walls, qibla wall, ceiling strips around the dome
+	for sx in [-1.0, 1.0]:
+		solid(m, Vector3(sx * 8.6, 3.1, -37.0), Vector3(0.8, 6.2, 14.4), brick_m)
+	solid(m, Vector3(0, 3.1, -44.0), Vector3(18.0, 6.2, 0.8), brick_m)
+	solid(m, Vector3(0, 6.25, -31.6), Vector3(18.0, 0.5, 2.9), brick_dark)
+	solid(m, Vector3(0, 6.25, -42.6), Vector3(18.0, 0.5, 2.9), brick_dark)
+	for sx in [-1.0, 1.0]:
+		solid(m, Vector3(sx * 6.55, 6.25, -37.0), Vector3(4.9, 0.5, 8.0), brick_dark)
+	# the dome, seen from inside
+	var dome_m: StandardMaterial3D = w.Kit.pbr("plaster", Color(0.55, 0.62, 0.6), 0.3)
+	dome_m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var dome := SphereMesh.new()
+	dome.radius = 4.3
+	dome.height = 4.3
+	dome.is_hemisphere = true
+	dome.radial_segments = 32
+	dome.rings = 16
+	w.Kit.mesh(m, dome, Vector3(0, 6.2, -37.0), dome_m)
+	for i in 8:
+		var a := i * TAU / 8.0
+		w.Kit.mesh(m, _glow_orb(), Vector3(cos(a) * 3.0, 7.4, -37.0 + sin(a) * 3.0), w.glow(Color(0.9, 0.7, 0.4)))
+	var oculus: OmniLight3D = w.lamp(m.to_global(Vector3(0, 9.6, -37.0)), warm, 11.0)
+	oculus.set_meta("base", 1.25)
+
+	# --- columns and arcades
+	for sx in [-1.0, 1.0]:
+		for cz in [-33.6, -36.4, -39.2, -42.0]:
+			var cx: float = sx * 3.7
+			w.Kit.cylinder(m, Vector3(cx, 0.25, cz), 0.36, 0.4, 0.3, brick_dark, 12)
+			w.Kit.cylinder(m, Vector3(cx, 2.9, cz), 0.3, 0.33, 5.1, plaster_m, 14)
+			w.Kit.block(m, Vector3(cx, 5.55, cz), Vector3(0.85, 0.3, 0.85), brick_dark)
+			w.Kit.block(m, Vector3(cx, 5.9, cz), Vector3(1.6, 0.45, 1.6), brick_dark)
+		w.Kit.block(m, Vector3(sx * 3.7, 5.95, -37.8), Vector3(0.42, 0.45, 9.2), brick_dark)
+	for cz in [-33.6, -36.4, -39.2, -42.0]:
+		w.Kit.block(m, Vector3(0, 5.95, cz), Vector3(7.6, 0.36, 0.4), brick_dark)
+	for cz in [-35.0, -37.8, -40.6]:
+		w.Kit.arch(m, cz, 7.4, 5.2, 0.7, brick_dark, 0.3)
+
+	# --- the carpet (one large rug under the whole prayer hall)
+	w.Kit.block(m, Vector3(0, 0.03, -37.0), Vector3(15.8, 0.03, 12.6), carpet)
+
+	# --- mihrab on the qibla wall + minbar
+	w.Kit.arch(m, -43.55, 2.9, 3.0, 1.5, tile_m, 0.5)
+	w.Kit.block(m, Vector3(0, 1.45, -43.75), Vector3(1.9, 2.9, 0.12), w.glow(Color(0.1, 0.22, 0.18)))
+	w.Kit.block(m, Vector3(0, 1.45, -43.68), Vector3(0.5, 1.9, 0.06), w.glow(Color(0.95, 0.74, 0.36)))
+	var mihrab_l: OmniLight3D = w.lamp(m.to_global(Vector3(0, 2.2, -42.6)), Color(0.85, 0.95, 0.7), 5.5)
+	mihrab_l.set_meta("base", 0.9)
+	for i in 4:
+		w.Kit.block(m, Vector3(3.1, 0.25 + i * 0.26, -42.6 - i * 0.35), Vector3(1.1, 0.26 + i * 0.52, 0.5), mat("aged_wood", Color(0.55, 0.4, 0.28)))
+	# a Quran stand (rehal) beside the mihrab
+	for sx in [-1.0, 1.0]:
+		var leg: MeshInstance3D = w.Kit.block(m, Vector3(-2.6 + sx * 0.14, 0.55, -42.4), Vector3(0.06, 0.7, 0.5), mat("aged_wood", Color(0.5, 0.36, 0.24)))
+		leg.rotation.z = sx * 0.35
+	w.Kit.block(m, Vector3(-2.6, 0.95, -42.4), Vector3(0.55, 0.05, 0.42), w.Kit.flat(Color(0.85, 0.8, 0.66)))
+
+	# --- hanging lamps: warm pools of light the length of the hall
+	for p in [Vector3(0, 4.5, -33.2), Vector3(0, 4.6, -36.6), Vector3(0, 4.5, -40.2),
+			Vector3(-6.2, 3.6, -34.5), Vector3(6.2, 3.6, -34.5), Vector3(-6.2, 3.6, -40.5), Vector3(6.2, 3.6, -40.5)]:
+		w.Kit.block(m, Vector3(p.x, p.y + 0.55, p.z), Vector3(0.05, 1.1, 0.05), w.Kit.flat(Color(0.1, 0.08, 0.05)))
+		w.Kit.mesh(m, _glow_orb(), p, w.glow(warm))
+		w.Kit.prop(m, "lantern", Vector3(p.x, p.y - 0.05, p.z), 0.0, 0.95)
+		var hl: OmniLight3D = w.lamp(m.to_global(p), warm, 9.5)
+		hl.set_meta("base", 1.35)
+	for i in 6:
+		var a2 := i * TAU / 6.0
+		w.Kit.mesh(m, _glow_orb(), Vector3(cos(a2) * 0.9, 5.3, -37.0 + sin(a2) * 0.9), w.glow(Color(1.0, 0.8, 0.5)))
+
+	# --- a few pieces of furniture: bookshelf cabinets, water jar, extra lanterns
+	w.Kit.prop(m, "cabinet", Vector3(-7.6, 0.0, -41.6), PI * 0.5, 0.95)
+	w.Kit.prop(m, "cabinet", Vector3(-7.6, 0.0, -32.6), PI * 0.5, 0.9)
+	w.Kit.prop(m, "pot", Vector3(7.4, 0.0, -42.6), 0.3, 1.1)
+	w.Kit.prop(m, "vase", Vector3(7.4, 0.0, -41.0), 0.0, 1.0)
+	w.Kit.prop(m, "crate", Vector3(-7.2, 0.0, -38.6), 0.2, 0.85)
+	w.dust(Vector3(6.5, 1.4, 5.5), 70, Color(0.9, 0.76, 0.55))
+
+# ---------------------------------------------------------------- bathhouse in the alley
+
+func build_bathhouse_alley(base_y: float) -> void:
+	var m := Node3D.new()
+	m.name = "Bathhouse"
+	m.position = Vector3(0, base_y, 0)
+	w.world.add_child(m)
+	var brick_m := brick(Color(0.85, 0.7, 0.55))
+	# the block itself: x 12.0..18.4, z -36.4..-25.9, door on the north face
+	solid(m, Vector3(15.2, 1.7, -31.15), Vector3(6.4, 4.0, 10.5), brick_m)
+	for z in [-33.95, -31.15, -28.35]:
+		var dome := SphereMesh.new()
+		dome.radius = 1.55 if z == -31.15 else 1.2
+		dome.height = dome.radius
+		dome.is_hemisphere = true
+		w.Kit.mesh(m, dome, Vector3(15.2, 3.7, z), mud(0.9))
+	# the doorway: dark recess + tiled arch facing the alley
+	w.Kit.block(m, Vector3(15.2, 1.2, -25.84), Vector3(1.5, 2.4, 0.12), w.Kit.flat(Color(0.05, 0.03, 0.02)))
+	var face := Node3D.new()
+	face.position = Vector3(15.2, 0.0, -25.82)
+	m.add_child(face)
+	w.Kit.arch(face, 0.0, 2.1, 2.3, 0.6, mat("bath_tile", Color(0.3, 0.36, 0.4), 0.6), 0.55)
+	# a cold, sickly lamp over the door
+	w.Kit.prop(m, "lantern", Vector3(15.2, 2.85, -25.62), 0.0, 0.8)
+	w.Kit.mesh(m, _glow_orb(), Vector3(15.2, 2.9, -25.56), w.glow(Color(0.55, 0.7, 1.0)))
+	var l: OmniLight3D = w.lamp(m.to_global(Vector3(15.2, 2.9, -25.3)), Color(0.55, 0.7, 1.0), 6.5)
+	l.set_meta("base", 0.9)
+	# a worn step and a heap of broken crates
+	w.Kit.block(m, Vector3(15.2, 0.06, -25.55), Vector3(1.8, 0.12, 0.6), stone())
+	w.Kit.prop(m, "crate", Vector3(13.0, 0.17 * 0.8, -25.1), 0.5, 0.8)
+	w.Kit.prop(m, "barrel", Vector3(17.4, 0.0, -25.15), 0.2, 0.85)

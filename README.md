@@ -14,13 +14,18 @@ A first-person psychological-horror exploration game set in **Saraban**, an aban
 ## ✨ Features
 
 - 🏚 **Open desert village of Saraban** — winding alleys, courtyard houses with real furnished interiors, windcatchers (badgirs), covered passages (sabaat), a working water channel and cobbled lanes
-- 🛁 **The silent bathhouse** — changing room, warm corridor, main bathing room with the central pool and the **three-jug puzzle** (Day / Night / Nameless), maintenance room with the old boiler
-- 🕳 **The endless qanat** — long ribbed underground tunnels with echoes, memories and whispers
+- 🕌 **The grand mosque** — a 10 m tiled pishtaq portal, two minarets, a domed shabestan with a forest of columns, a mihrab, a minbar and a carpet; it is the one warm, always-lit place in the village, and the **adhan** sounds from its minarets four times a game day (05:30, 12:00, 16:36, 19:09)
+- 🛁 **The silent bathhouse** — down the eastern side alley behind a rusty lock: changing room, warm corridor, main bathing room with the central pool and the **three-jug puzzle** (Day / Night / Nameless), maintenance room with the old boiler
+- 🕳 **The endless qanat** — a long swept tunnel that bends, narrows and echoes; memories, whispers and a fissure with cold light behind it
 - 🌑 **Black Water** — the vast underground chamber with a pool that has no ordinary reflection
+- 🌙 **A living clock and darkness** — the village lives on a 24 h clock: real darkness at night, a dusty brown day from 05:30 to 19:00, a moon that dims into a sun, and a torch the night leans on
+- 👵 **Bi Bi Sakineh** — a scanned, chador-wearing old woman who sits in the mosque by day (10:00–20:00), sits in her house in the evening, and sleeps there at night; her door does not open while she sleeps («بی‌بی الان خوابه»)
+- 👶 **The child of the water** — seen as a baby in a qondāq (swaddling cloth) lying on the wet floor of the bathhouse, and in two jumpscares: the bathhouse reflection event and the moment you step out of the mosque
+- 🎭 **Realistic characters** — scanned Rocketbox avatars (MIT) with wet-black and aged-chador materials, glowing eyes and a baked seated pose, casting real shadows
 - 📖 **Five connected chapters & four endings** — *Silence*, *Return of Water*, *Liberation* and the secret *Heir*, gated by documents, trust, mercy, knowledge and the two secondary valves
 - 🎒 **Notebook & inventory** (`Tab`) — every document, letter, recording and picked-up item with icons and descriptions
 - 🖃 **Persian RTL UI** — main menu, pause, settings, controls, about, objective tracker, document reader, ending screen
-- 🔊 **Original soundscape** — procedural wind, night ambience, surface-dependent footsteps, doors, water, bathhouse and qanat beds, supernatural cues, a random haunting layer and dark menu/ending music (48 OGG files, all synthesized in-house)
+- 🔊 **Original soundscape** — procedural wind, night ambience, surface-dependent footsteps, doors, water, bathhouse and qanat beds, supernatural cues, a demonic jumpscare scream, the call to prayer, a random haunting layer and dark menu/ending music (50 OGG files: 49 synthesized in-house + one CC0 adhan recording)
 - 💾 **Save & settings** — progress in `user://save.cfg`, settings in `user://settings.cfg`
 - 🖥 **Modest hardware** — GL Compatibility renderer, target Core i3 + 8 GB RAM + integrated GPU
 
@@ -60,10 +65,11 @@ Treat it as a creative, iterative project — not a polished studio pipeline.
 │       ├── qanat.gd           # Endless qanat tunnel
 │       ├── black_water.gd     # Black Water chamber
 │       ├── kit.gd             # Materials, geometry, water shaders, model loader
-│       ├── props.gd           # Items, Bi Bi Sakineh, the jinn figures
-│       └── night.gd           # Night sky shader (moon, stars, haze)
+│       ├── props.gd           # Items, Bi Bi Sakineh (standing / seated), the jinn and the swaddled child
+│       └── night.gd           # Night/day sky shader (moon, stars, dusty haze)
 ├── assets/
-│   ├── audio/                 # 48 original OGG sounds + manifest
+│   ├── audio/                 # 50 OGG sounds + manifest (49 synthesized, 1 CC0 adhan)
+│   ├── characters/            # Rocketbox avatars (MIT) converted to glTF: Sakineh standing + seated, the jinn
 │   ├── fonts/                 # Noto Naskh Arabic, Noto Sans, Noto Sans Arabic (SIL OFL)
 │   ├── models/                # Poly Haven glTF props (CC0)
 │   ├── textures/              # Poly Haven PBR texture sets (CC0)
@@ -131,8 +137,8 @@ On first launch Godot imports the assets (a few seconds). The deleted `.godot/` 
 | # | Chapter | What happens |
 |---|---|---|
 | 1 | **The Return** | Find grandfather Rahman's house, read his first notebook — the dry basin starts to sound of water. |
-| 2 | **The Village That Does Not Speak** | Bring Bi Bi Sakineh the family photograph, Maryam's tape and the rusty key to earn her trust. |
-| 3 | **The Silent Bathhouse** | Solve the three-jug puzzle (Day / Night / Nameless) → the second notebook + the reflection event. |
+| 2 | **The Village That Does Not Speak** | Find Bi Bi Sakineh in the mosque by day (10:00–20:00) — she gives you the address of her house. Bring her the family photograph, Maryam's tape and the rusty key to earn her trust; at night her door stays shut while she sleeps. |
+| 3 | **The Silent Bathhouse** | The bathhouse door is down the eastern side alley. Solve the three-jug puzzle (Day / Night / Nameless) → the second notebook + the reflection event. |
 | 4 | **The Endless Qanat** | Follow the tunnel: Maryam's second tape, Sakineh's confession, the echo in the fissure. |
 | 5 | **Black Water** | The final notebook, Maryam's letter, the two secondary valves and the decision. |
 
@@ -150,9 +156,15 @@ On first launch Godot imports the assets (a few seconds). The deleted `.godot/` 
 ```bash
 godot --headless --path . -- --smoke-levels          # builds all four levels
 godot --headless --path . -- --smoke-story           # plays the whole story path to the «Liberation» ending
+godot --headless --path . -- --overlap-audit         # checks every prop, figure and interactable for overlaps
 godot --path . --resolution 1280x720 -- --shots <dir>      # screenshots of every level
+godot --path . --resolution 1280x720 -- --shots-day <dir>  # daytime shots: the mosque, Sakineh, her house, her sleep
 godot --path . --resolution 1280x720 -- --ui-shots <dir>   # screenshots of every UI panel
 ```
+
+`--overlap-audit` walks the scene of every level and reports any prop, character or interactable that sits
+inside a wall, inside another prop or inside the ground (oriented-box separation test), plus a centreline check
+for the swept qanat corridor. The current build reports **0 issues**.
 
 Regenerate assets:
 
@@ -172,8 +184,10 @@ python3 tools/fetch_models.py       # CC0 models from Poly Haven
 - **Developer:** Amirhossein Asadpour — [github.com/Amirhosin282](https://github.com/Amirhosin282)
 - **Engine:** [Godot Engine](https://godotengine.org) 4.7.2 (MIT)
 - **Textures & 3D models:** [Poly Haven](https://polyhaven.com) (CC0)
+- **Character avatars:** [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT) — converted to glTF, re-posed and re-textured
+- **Call to prayer:** "The Adhan — Muslim Call of Prayer" by Aaqib Azeez, Wikimedia Commons (CC0)
 - **Fonts:** Noto Naskh Arabic, Noto Sans, Noto Sans Arabic (SIL Open Font License 1.1)
-- **Audio & icons:** synthesized / drawn in-house for this project (CC0)
+- **Audio & icons:** synthesized / drawn in-house for this project (CC0), except the adhan
 
 Full per-asset list with links and modifications: [ASSET_CREDITS.md](ASSET_CREDITS.md)
 
@@ -187,6 +201,7 @@ Full per-asset list with links and modifications: [ASSET_CREDITS.md](ASSET_CREDI
 |---|---|
 | 1.0 – 1.5 | Original prototype: procedural village, four levels, story skeleton |
 | 2.0 (WIP) | Full rewrite: new menus, notebook + inventory, bathhouse, qanat, black chamber, audio set, icons, lanes, shaders |
+| 2.1 (WIP) | Polish pass: darkness and lighting by the clock, grand mosque + adhan, bathhouse moved to the side alley, swept qanat, Rocketbox characters, seated Sakineh, night-locked door, swaddled child, demonic jumpscares, overlap audit |
 
 ---
 

@@ -1,6 +1,6 @@
 # Audio manifest — BLACK WATER
 
-All files are original, synthesized in-house by `tools/gen_audio.py` (numpy + ffmpeg → OGG Vorbis), dedicated CC0. No external recordings.
+All files are original, synthesized in-house by `tools/gen_audio.py` (numpy + ffmpeg → OGG Vorbis), dedicated CC0 — except `ambience/adhan.ogg`, a CC0 Wikimedia Commons recording (see `ASSET_CREDITS.md`).
 
 | File | Use in game |
 |---|---|
@@ -38,6 +38,13 @@ All files are original, synthesized in-house by `tools/gen_audio.py` (numpy + ff
 | ui/ui_open.ogg | panel/document opening |
 | music/menu_theme.ogg | main menu / pause menu loop (dark, slow ambient, 69 s) |
 | music/ending_theme.ogg | ending screen loop (44 s) |
+
+## Added in the third polish pass
+
+| File | Use in game |
+|---|---|
+| supernatural/jumpscare_demon.ogg | the demonic scream of the jumpscares: sub-bass impact, formant-swept roar and distorted growl (4.8 s), synthesized by `tools/gen_audio.py` (`demon` mode); played with two pitched growl layers in the bathhouse and at the mosque door |
+| ambience/adhan.ogg | the call to prayer, played from the minarets at 05:30, 12:00, 16:36 and 19:09 game time (`world.gd::_adhan_check()`); CC0 recording from Wikimedia Commons, see `ASSET_CREDITS.md` |
 
 ## Added in the second polish pass (also synthesized in-house, CC0)
 

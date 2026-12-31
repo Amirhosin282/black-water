@@ -38,10 +38,29 @@ The auto-fetcher assigned some models to the wrong folder; each folder's `CREDIT
 | dead_tree | dead_tree_trunk_02 | https://polyhaven.com/a/dead_tree_trunk_02 | CC0 | used in the ruin / courtyard |
 | shrub | grass_medium_01 | https://polyhaven.com/a/grass_medium_01 | CC0 | dry tufts in the alleys |
 
-## Audio — original, CC0
+## Characters — Microsoft Rocketbox avatars, MIT
+Source: https://github.com/microsoft/Microsoft-Rocketbox — MIT License (© Microsoft Corporation).
+Downloaded as FBX, converted to glTF 2.0 with FBX2glTF, then modified for this project:
+
+| File | Rocketbox avatar | Modifications |
+|---|---|---|
+| `assets/characters/sakineh.glb` | Female_Adult_10 | converted to glTF; original materials and textures removed (replaced in-engine with the two JPGs below); arms lowered to her sides and baked into the rig |
+| `assets/characters/sakineh_sitting.glb` | Female_Adult_10 | same as above, plus a seated pose baked into the rig (kneeling back on her heels, slight forward stoop, pelvis lowered to the floor) |
+| `assets/characters/jinn.glb` | Male_Adult_11 | converted to glTF; materials and textures removed and replaced in-engine with the wet-black material; arms lowered and baked; scaled (0.9, 1.16, 0.9) in game |
+| `assets/characters/sakineh_body.jpg`, `sakineh_head.jpg` | Female_Adult_10 texture atlas | split into body and face textures, desaturated / aged and darkened for the chador and the old woman's face |
+
+The swaddled child (`Props.swaddled_child`) and the mosque, bathhouse and qanat architecture are original geometry built in code.
+
+## Audio — original, CC0, except one recording
 All files in `assets/audio/` were synthesized for this project by `tools/gen_audio.py`
-(procedural noise, oscillators, filtering and FFT reverb, rendered to OGG Vorbis with ffmpeg).
-No external recordings are used. List of files and intended uses: `assets/audio/audio_manifest.md`.
+(procedural noise, oscillators, filtering and FFT reverb, rendered to OGG Vorbis with ffmpeg),
+**except** the call to prayer:
+
+| File | Source | License | Modifications |
+|---|---|---|---|
+| `assets/audio/ambience/adhan.ogg` | "The Adhan - Muslim Call of Prayer" by Aaqib Azeez, Wikimedia Commons (https://commons.wikimedia.org/wiki/File:The_Adhan_-_Muslim_Call_of_Prayer_-_Aaqib_Azeez.ogg) | CC0 / public domain | cut to 80 s, light echo added, −3 dB, fade in/out, OGG Vorbis |
+
+List of files and intended uses: `assets/audio/audio_manifest.md`.
 
 ## UI icons — original, CC0
 All 18 item/notebook icons in `assets/ui/icons/*.png` were drawn for this project by `tools/gen_icons.py` (PIL).

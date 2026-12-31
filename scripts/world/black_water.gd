@@ -142,13 +142,13 @@ func build(owner) -> void:
 	w.dust(Vector3(12, 3.5, 12), 100, Color(0.5, 0.55, 0.7))
 
 	w.shot_spots[4] = [
-		[Vector3(0, 1.3, R + 1.0), Vector3(0, 2.5, 0.0)],
+		[Vector3(1.35, 1.3, R + 1.0), Vector3(0, 2.5, 0.0)],
 		[Vector3(0, 1.4, 7.6), Vector3(0, 0.4, 0.0)],
 		[Vector3(-9.0, 1.4, 0.0), Vector3(0, 1.5, -3.0)],
 		[Vector3(0, 1.4, -7.0), Vector3(0, 1.0, -12.0)],
 		[Vector3(3.0, 1.4, -8.0), Vector3(0, 0.6, 0.0)]
 	]
-	w.player.position = Vector3(0, 1.0, R + 1.6)
+	w.player.position = Vector3(1.35, 1.0, R + 1.6)
 	w.player.rotation = Vector3.ZERO
 	w.player.camera.rotation = Vector3.ZERO
 	w.player.pitch = 0.0
