@@ -43,110 +43,39 @@ func lamp(pos: Vector3, color: Color, light_range := 5.0, energy := 0.9) -> void
 	l.set_meta("base", energy)
 	l.light_energy = energy
 
-# Left/right cross-section offsets at every waypoint, mitred so the corridor
-# keeps its width around each bend.
-func _sections(points: Array, half_w: float) -> Array:
-	var n := points.size()
-	var left: Array = []
-	var right: Array = []
-	for i in n:
-		var p: Vector2 = points[i]
-		var prev: Vector2 = points[maxi(i - 1, 0)]
-		var next: Vector2 = points[mini(i + 1, n - 1)]
-		var d1: Vector2 = (p - prev) if i > 0 else (next - p)
-		var d2: Vector2 = (next - p) if i < n - 1 else (p - prev)
-		d1 = d1.normalized()
-		d2 = d2.normalized()
-		var n1 := Vector2(-d1.y, d1.x)
-		var n2 := Vector2(-d2.y, d2.x)
-		var m := n1 + n2
-		if m.length() < 0.001:
-			m = n1
-		m = m.normalized()
-		var k: float = 1.0 / maxf(m.dot(n1), 0.35)
-		var off := m * half_w * k
-		left.append(Vector2(p.x + off.x, p.y + off.y))
-		right.append(Vector2(p.x - off.x, p.y - off.y))
-	return [left, right]
-
-func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, nrm: Vector3) -> void:
-	# both windings, one explicit normal: visible and solid from either side
-	for v in [a, b, c, a, c, d, c, b, a, d, c, a]:
-		st.set_normal(nrm)
-		st.add_vertex(v)
-
-func _strip_mesh(points: Array, y: float, off_left: float, off_right: float, nrm: Vector3) -> ArrayMesh:
-	var l: Array = _sections(points, off_left)[0]
-	var r: Array = _sections(points, off_right)[1]
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in points.size() - 1:
-		_quad(st, Vector3(l[i].x, y, l[i].y), Vector3(l[i + 1].x, y, l[i + 1].y), Vector3(r[i].x, y, r[i].y), Vector3(r[i + 1].x, y, r[i + 1].y), nrm)
-	return st.commit()
-
-# The whole tunnel: floor, ceiling and both walls as one seamless swept mesh
-# with trimesh collision, then ribs, arches and the water channel along it.
+# One straight stretch of corridor per leg of the path, built from thick slabs
+# that overlap into the neighbouring stretch so the bends close with no gaps.
 func tunnel(points: Array, half_w: float, height: float) -> void:
-	var sec := _sections(points, half_w)
-	var left: Array = sec[0]
-	var right: Array = sec[1]
-	var st_floor := SurfaceTool.new()
-	st_floor.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var st_wall := SurfaceTool.new()
-	st_wall.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in points.size() - 1:
-		var l0: Vector2 = left[i]
-		var l1: Vector2 = left[i + 1]
-		var r0: Vector2 = right[i]
-		var r1: Vector2 = right[i + 1]
-		# floor
-		_quad(st_floor, Vector3(l0.x, 0.0, l0.y), Vector3(l1.x, 0.0, l1.y), Vector3(r0.x, 0.0, r0.y), Vector3(r1.x, 0.0, r1.y), Vector3.UP)
-		# ceiling
-		_quad(st_wall, Vector3(l0.x, height, l0.y), Vector3(l1.x, height, l1.y), Vector3(r0.x, height, r0.y), Vector3(r1.x, height, r1.y), Vector3.DOWN)
-		# side walls, normals pointing into the corridor
-		var inward := Vector3(r0.x - l0.x, 0.0, r0.y - l0.y).normalized()
-		_quad(st_wall, Vector3(l0.x, 0.0, l0.y), Vector3(l1.x, 0.0, l1.y), Vector3(l0.x, height, l0.y), Vector3(l1.x, height, l1.y), inward)
-		_quad(st_wall, Vector3(r0.x, 0.0, r0.y), Vector3(r1.x, 0.0, r1.y), Vector3(r0.x, height, r0.y), Vector3(r1.x, height, r1.y), -inward)
-	var floor_mesh: ArrayMesh = st_floor.commit()
-	var wall_mesh: ArrayMesh = st_wall.commit()
-	var body := StaticBody3D.new()
-	body.name = "QanatShell"
-	w.Kit.mesh(body, floor_mesh, Vector3.ZERO, floor_mat)
-	w.Kit.mesh(body, wall_mesh, Vector3.ZERO, wall_mat)
-	var cs1 := CollisionShape3D.new()
-	cs1.shape = floor_mesh.create_trimesh_shape()
-	body.add_child(cs1)
-	var cs2 := CollisionShape3D.new()
-	cs2.shape = wall_mesh.create_trimesh_shape()
-	body.add_child(cs2)
-	w.world.add_child(body)
-
-	# ribs and pointed arches along every straight stretch
 	for i in points.size() - 1:
 		var a: Vector2 = points[i]
 		var b: Vector2 = points[i + 1]
 		var d := b - a
 		var ln := d.length()
-		var n := Node3D.new()
-		var mid := (a + b) * 0.5
-		n.position = Vector3(mid.x, 0.0, mid.y)
-		n.rotation.y = atan2(d.x, d.y)
-		w.world.add_child(n)
+		var seg := Node3D.new()
+		seg.name = "Stretch%d" % i
+		seg.position = Vector3((a.x + b.x) * 0.5, 0.0, (a.y + b.y) * 0.5)
+		seg.rotation.y = atan2(d.x, d.y)
+		w.world.add_child(seg)
+		var L := ln + 1.1
+		# floor and ceiling slabs
+		solid_to(seg, Vector3(0.0, -0.15, 0.0), Vector3(half_w * 2.0 + 0.9, 0.3, L), floor_mat)
+		solid_to(seg, Vector3(0.0, height + 0.15, 0.0), Vector3(half_w * 2.0 + 0.9, 0.3, L), wall_mat)
+		# side walls with a low stone plinth at their foot
+		for s in [-1.0, 1.0]:
+			solid_to(seg, Vector3(s * (half_w + 0.17), height * 0.5, 0.0), Vector3(0.34, height, L), wall_mat)
+			w.Kit.block(seg, Vector3(s * (half_w - 0.13), 0.14, 0.0), Vector3(0.28, 0.28, L), rib_mat)
+		# the water channel down the middle of the floor, between two curbs
+		w.Kit.block(seg, Vector3(0.0, 0.045, 0.0), Vector3(0.62, 0.025, L), w.Kit.water())
+		for s in [-1.0, 1.0]:
+			w.Kit.block(seg, Vector3(s * 0.40, 0.075, 0.0), Vector3(0.13, 0.15, L), rib_mat)
+		# ribs and pointed arches along the stretch
 		var count: int = maxi(1, int(ln / 3.4))
 		for k in count:
 			var z := -ln * 0.5 + (k + 0.5) * ln / count
 			for s in [-1.0, 1.0]:
-				w.Kit.block(n, Vector3(s * (half_w - 0.12), height * 0.5, z), Vector3(0.3, height, 0.34), rib_mat)
-			w.Kit.block(n, Vector3(0, height - 0.06, z), Vector3(half_w * 2.0, 0.22, 0.34), rib_mat)
-			w.Kit.arch(n, z, half_w * 2.0 - 0.12, height - 0.8, 0.5, rib_mat, 0.3)
-
-	# the water channel running down the middle with stone curbs
-	var water_mesh := _strip_mesh(points, 0.02, 0.30, -0.30, Vector3.UP)
-	var water: MeshInstance3D = w.Kit.mesh(w.world, water_mesh, Vector3.ZERO, w.Kit.water())
-	water.material_override = w.Kit.water()
-	for s in [-1.0, 1.0]:
-		var curb := _strip_mesh(points, 0.075, s * 0.48, s * 0.36, Vector3.UP)
-		w.Kit.mesh(w.world, curb, Vector3.ZERO, rib_mat)
+				w.Kit.block(seg, Vector3(s * (half_w - 0.1), height * 0.5, z), Vector3(0.3, height, 0.34), rib_mat)
+			w.Kit.block(seg, Vector3(0.0, height - 0.06, z), Vector3(half_w * 2.0, 0.22, 0.34), rib_mat)
+			w.Kit.arch(seg, z, half_w * 2.0 - 0.12, height - 0.8, 0.5, rib_mat, 0.3)
 
 func build(owner) -> void:
 	w = owner

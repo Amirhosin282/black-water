@@ -14,10 +14,13 @@ A first-person psychological-horror exploration game set in **Saraban**, an aban
 ## ✨ Features
 
 - 🏚 **Open desert village of Saraban** — winding alleys, courtyard houses with real furnished interiors, windcatchers (badgirs), covered passages (sabaat), a working water channel and cobbled lanes
-- 🕌 **The grand mosque** — a 10 m tiled pishtaq portal, two minarets, a domed shabestan with a forest of columns, a mihrab, a minbar and a carpet; it is the one warm, always-lit place in the village, and the **adhan** sounds from its minarets four times a game day (05:30, 12:00, 16:36, 19:09)
-- 🛁 **The silent bathhouse** — down the eastern side alley behind a rusty lock: changing room, warm corridor, main bathing room with the central pool and the **three-jug puzzle** (Day / Night / Nameless), maintenance room with the old boiler
-- 🕳 **The endless qanat** — a long swept tunnel that bends, narrows and echoes; memories, whispers and a fissure with cold light behind it
+- 🕌 **The grand mosque** — a 10 m tiled pishtaq portal, two minarets, a big **golden onion dome** (tiled drum with 16 lit windows, 16 gold ribs, ball/spike/crescent finial) that reads from the whole lane, and a domed shabestan with a forest of columns; it is the one warm, always-lit place in the village, and the **adhan** sounds from its minarets four times a game day (05:30, 12:00, 16:36, 19:09)
+- 🕋 **The mihrab** — a deep tiled niche on the qibla wall: girih-tile frame and arch, gold trim and engaged columns with gold capitals, a five-tier muqarnas hood, a glowing calligraphy band, a marble-mosaic dado, a hanging lantern, the minbar and a Quran stand
+- 🛁 **The silent bathhouse** — down the eastern side alley behind a tiled arch and a pair of studded wooden leaves that swing open on their hinges: changing room, warm corridor, main bathing room with the central pool and the **three-jug puzzle** (Day / Night / Nameless), maintenance room with the old boiler
+- 🕳 **The endless qanat** — a long stone tunnel built leg by leg (floor, plinths, walls, arched ceiling, ribs) with a continuous water channel between two stone curbs, that bends, narrows and echoes; memories, whispers and a fissure with cold light behind it. You climb down through a wellhead in the locked shed: stone curb, windlass with rope and bucket, and a hinged plank hatch that tips back when you open it
 - 🌑 **Black Water** — the vast underground chamber with a pool that has no ordinary reflection
+- 🪣 **Rahman's howz dries up** — the first time you look into the courtyard pool the water pulls away and is gone, leaving a cracked mud bed behind
+- 🛏 **The upper room** — the bed wears a woven gingham blanket and pillow (CC0 fabric scan); the rusty key lies on the hall table next to Rahman's notebook
 - 🌙 **A living clock and darkness** — the village lives on a 24 h clock: real darkness at night, a dusty brown day from 05:30 to 19:00, a moon that dims into a sun, and a torch the night leans on
 - 👵 **Bi Bi Sakineh** — a scanned, chador-wearing old woman who sits in the mosque by day (10:00–20:00), sits in her house in the evening, and sleeps there at night; her door does not open while she sleeps («بی‌بی الان خوابه»)
 - 👶 **The child of the water** — seen as a baby in a qondāq (swaddling cloth) lying on the wet floor of the bathhouse, and in two jumpscares: the bathhouse reflection event and the moment you step out of the mosque
@@ -160,6 +163,7 @@ godot --headless --path . -- --overlap-audit         # checks every prop, figure
 godot --path . --resolution 1280x720 -- --shots <dir>      # screenshots of every level
 godot --path . --resolution 1280x720 -- --shots-day <dir>  # daytime shots: the mosque, Sakineh, her house, her sleep
 godot --path . --resolution 1280x720 -- --ui-shots <dir>   # screenshots of every UI panel
+godot --path . --resolution 960x540 -- --qanat-diag <dir>  # 16 lit walk-throughs + a top view of the qanat tunnel
 ```
 
 `--overlap-audit` walks the scene of every level and reports any prop, character or interactable that sits
@@ -202,6 +206,7 @@ Full per-asset list with links and modifications: [ASSET_CREDITS.md](ASSET_CREDI
 | 1.0 – 1.5 | Original prototype: procedural village, four levels, story skeleton |
 | 2.0 (WIP) | Full rewrite: new menus, notebook + inventory, bathhouse, qanat, black chamber, audio set, icons, lanes, shaders |
 | 2.1 (WIP) | Polish pass: darkness and lighting by the clock, grand mosque + adhan, bathhouse moved to the side alley, swept qanat, Rocketbox characters, seated Sakineh, night-locked door, swaddled child, demonic jumpscares, overlap audit |
+| 2.2 (WIP) | Qanat rebuilt as a solid stone corridor with a continuous water channel; golden onion dome; rebuilt tiled mihrab with muqarnas hood and mosaic dado; studded double doors on the bathhouse; qanat wellhead with windlass and hinged hatch; howz drains to cracked mud; key moved to the table beside the notebook; woven blanket on the bed; girih tilework shader; CC0 fabric and mosaic textures |
 
 ---
 

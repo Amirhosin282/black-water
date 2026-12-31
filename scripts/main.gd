@@ -120,6 +120,8 @@ func _ready() -> void:
 	var shots_idx := OS.get_cmdline_user_args().find("--shots")
 	if shots_idx >= 0 and shots_idx + 1 < OS.get_cmdline_user_args().size():
 		_run_shots(OS.get_cmdline_user_args()[shots_idx + 1])
+	if "--qanat-diag" in OS.get_cmdline_user_args():
+		_qanat_diag(OS.get_cmdline_user_args()[OS.get_cmdline_user_args().find("--qanat-diag") + 1])
 	if "--overlap-audit" in OS.get_cmdline_user_args():
 		_overlap_audit()
 	if "--smoke-story" in OS.get_cmdline_user_args():
@@ -216,6 +218,11 @@ func _run_shots(dir: String) -> void:
 			var path := "%s/l%d-%02d.png" % [dir, lvl, k + 1]
 			img.save_png(path)
 			print("SHOT ", path)
+		# the howz of Rahman's house after the water has drained away
+		if lvl == 1 and spots.size() > 15:
+			levels.drain_howz()
+			await get_tree().create_timer(3.0).timeout
+			await _shot_at(spots[15], "%s/l1-howz-dry.png" % dir)
 	get_tree().quit()
 
 func _run_day_shots(dir: String) -> void:
@@ -492,6 +499,65 @@ func _overlap_audit() -> void:
 			print("AUDIT L1 asleep:")
 			total += _audit_level(1)
 	print("AUDIT total issues=", total)
+	get_tree().quit()
+
+# Dev: walk the qanat with bright ambient light so its geometry can be inspected.
+const QPTS := [Vector2(0, 8), Vector2(0, -4), Vector2(4.5, -16), Vector2(-3.0, -28), Vector2(2.5, -42), Vector2(0, -56)]
+
+func _q_at(z: float) -> Vector2:
+	for i in QPTS.size() - 1:
+		var a: Vector2 = QPTS[i]
+		var b: Vector2 = QPTS[i + 1]
+		if z <= a.y and z >= b.y:
+			return a.lerp(b, (z - a.y) / (b.y - a.y))
+	return Vector2(0.0, z)
+
+func _qanat_diag(dir: String) -> void:
+	await get_tree().process_frame
+	DirAccess.make_dir_recursive_absolute(dir)
+	in_menu = false
+	menu_panel.hide()
+	menu_cam.current = false
+	player.camera.current = true
+	_set_hud_visible(false)
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	levels.load_level(3)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(0.9, 0.92, 1.0)
+	lamp.light_energy = 6.0
+	lamp.omni_range = 26.0
+	lamp.position = Vector3(0.0, 0.4, 0.0)
+	player.camera.add_child(lamp)
+	var zs := [6.0, 2.0, -2.0, -6.0, -10.0, -14.0, -18.0, -22.0, -26.0, -30.0, -34.0, -38.0, -42.0, -46.0, -50.0, -53.0]
+	for k in zs.size():
+		var z: float = zs[k]
+		var c := _q_at(z)
+		var c2 := _q_at(z - 4.0)
+		player.position = Vector3(c.x, 1.35, z)
+		player.velocity = Vector3.ZERO
+		var d := Vector3(c2.x - c.x, 0.05, c2.y - z)
+		player.rotation.y = atan2(-d.x, -d.z)
+		player.pitch = 0.0
+		player.camera.rotation.x = 0.0
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await get_tree().create_timer(0.15).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/q-%02d.png" % [dir, k + 1])
+	# bird's-eye view of the whole tunnel with the debug material
+	player.position = Vector3(0.5, 34.0, -24.0)
+	player.rotation.y = 0.0
+	player.pitch = -1.45
+	player.camera.rotation.x = -1.45
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().create_timer(0.2).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("%s/top.png" % dir)
+	print("QDIAG done")
 	get_tree().quit()
 
 func _smoke_levels() -> void:
@@ -1597,6 +1663,8 @@ func _smoke_story() -> void:
 	for id in ["book1", "photo", "tape1", "key", "basin"]:
 		await _take(id)
 	print("STORY found after village: ", levels.found)
+	await get_tree().create_timer(2.7, true).timeout
+	print("STORY howz dry: flag=", levels.flags.get("howz_dry", false), " water_hidden=", not levels.howz_water.visible)
 	# night: Bi Bi Sakineh is asleep at home and not in the mosque
 	print("STORY clock=", int(levels.minutes / 60.0), " daytime=", levels.is_daytime(), " at_home=", levels.sakineh_at_home())
 	print("STORY night figures: sitting_visible=", levels.sek_home.visible, " asleep_visible=", levels.sek_home_sleep.visible, " mosque_visible=", levels.sek_mosque.visible)
@@ -1629,6 +1697,10 @@ func _smoke_story() -> void:
 	await get_tree().create_timer(1.0, true).timeout
 	print("STORY mosque scare after 1s: camera children=", player.camera.get_child_count())
 	await _take("bath_door")
+	for i in 30:
+		if levels.level == 2:
+			break
+		await get_tree().create_timer(0.1, true).timeout
 	print("STORY level after bath_door: ", levels.level)
 	await _take("clue")
 	await _take("boiler")
@@ -1646,6 +1718,10 @@ func _smoke_story() -> void:
 	await _take("bath_exit")
 	print("STORY level after exit: ", levels.level)
 	await _take("qanat")
+	for i in 30:
+		if levels.level == 3:
+			break
+		await get_tree().create_timer(0.1, true).timeout
 	print("STORY level after qanat: ", levels.level)
 	for id in ["tape2", "confession", "echo"]:
 		await _take(id)

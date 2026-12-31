@@ -59,6 +59,60 @@ static func surface(color: Color, bw: int = 24, bh: int = 12, rough := 0.9) -> S
 	cache[key] = mat
 	return mat
 
+# Dried mud: the cracked floor of an emptied pool. A Voronoi cell pattern drawn
+# once into a small texture, with dark fissures between the plates.
+static func cracked_mud() -> StandardMaterial3D:
+	if cache.has("cracked_mud"):
+		return cache["cracked_mud"]
+	var size := 256
+	var img := Image.create(size, size, true, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 90210
+	var pts: Array = []
+	for i in 46:
+		pts.append(Vector2(rng.randf() * size, rng.randf() * size))
+	var base := Color(0.23, 0.19, 0.145)
+	var tone := {}
+	for y in size:
+		for x in size:
+			var p := Vector2(x, y)
+			var d1 := 1e9
+			var d2 := 1e9
+			var best := 0
+			for i in pts.size():
+				var d: float = p.distance_to(pts[i])
+				# wrap so the texture tiles
+				var dx: float = absf(p.x - pts[i].x)
+				var dy: float = absf(p.y - pts[i].y)
+				dx = minf(dx, size - dx)
+				dy = minf(dy, size - dy)
+				d = sqrt(dx * dx + dy * dy)
+				if d < d1:
+					d2 = d1
+					d1 = d
+					best = i
+				elif d < d2:
+					d2 = d
+			var edge: float = d2 - d1
+			if not tone.has(best):
+				tone[best] = rng.randf_range(-0.07, 0.08)
+			var c: Color = base.lightened(tone[best]) if tone[best] > 0.0 else base.darkened(-tone[best])
+			if edge < 3.2:
+				c = c.darkened(0.62)
+			elif edge < 7.0:
+				c = c.darkened(0.18)
+			img.set_pixel(x, y, c)
+	img.generate_mipmaps()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = ImageTexture.create_from_image(img)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3.ONE * 0.55
+	mat.roughness = 0.96
+	cache["cracked_mud"] = mat
+	return mat
+
 # PBR material from a Poly Haven texture set in assets/textures/<name>/.
 static func pbr(tex: String, tint := Color.WHITE, scale := 0.4, normal_scale := 2.0) -> StandardMaterial3D:
 	var key := [tex, tint, scale, normal_scale]
@@ -101,6 +155,90 @@ static func flat(color: Color, glow := false) -> StandardMaterial3D:
 	return m
 
 # A woven Persian-style carpet: crimson field, indigo border, repeating medallions.
+# Glazed Persian tilework (star-and-cross girih in lapis, turquoise, cream and
+# gold) drawn procedurally in world space so any mesh can wear it.
+static func tilework(scale := 1.35, glow := 0.05) -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """shader_type spatial;
+uniform float scale = 1.35;
+uniform float glow = 0.05;
+varying vec3 wp;
+varying vec3 wn;
+float star8(vec2 p) {
+	float d = 0.0;
+	for (int i = 0; i < 4; i++) {
+		float a = float(i) * 0.785398;
+		d = max(d, abs(dot(p, vec2(cos(a), sin(a)))));
+	}
+	return d;
+}
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	vec2 uv = abs(wn.y) > 0.6 ? wp.xz : (abs(wn.x) > abs(wn.z) ? wp.zy : wp.xy);
+	vec2 g = uv * scale;
+	vec2 id = floor(g);
+	vec2 cell = fract(g) - 0.5;
+	vec2 c2 = (mod(id.x + id.y, 2.0) < 0.5) ? cell : vec2(cell.y, -cell.x);
+	float d = star8(c2);
+	vec3 lapis = vec3(0.05, 0.11, 0.32);
+	vec3 turq = vec3(0.06, 0.36, 0.40);
+	vec3 cream = vec3(0.84, 0.80, 0.66);
+	vec3 gold = vec3(0.80, 0.60, 0.22);
+	float inner = smoothstep(0.26, 0.22, d);
+	vec3 col = mix(lapis, turq, inner * 0.8);
+	col = mix(col, cream, max(smoothstep(0.04, 0.0, abs(d - 0.25)), smoothstep(0.035, 0.0, abs(abs(c2.x) + abs(c2.y) - 0.31))) * 0.9);
+	col = mix(col, gold, smoothstep(0.05, 0.0, abs(d - 0.11)) * 0.85);
+	col = mix(col, vec3(0.26, 0.24, 0.21), smoothstep(0.46, 0.5, max(abs(cell.x), abs(cell.y))) * 0.6);
+	ALBEDO = col;
+	ROUGHNESS = 0.22;
+	METALLIC = 0.12;
+	SPECULAR = 0.85;
+	EMISSION = col * glow;
+}"""
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("scale", scale)
+	mat.set_shader_parameter("glow", glow)
+	return mat
+
+# Burnished gold for the dome and its finial: warm enough to read at night.
+static func gold(glow := 0.5) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.90, 0.66, 0.24)
+	m.metallic = 0.85
+	m.roughness = 0.28
+	m.metallic_specular = 0.9
+	m.emission_enabled = true
+	m.emission = Color(0.5, 0.33, 0.09)
+	m.emission_energy_multiplier = glow
+	return m
+
+# Surface of revolution around the Y axis from a (radius, y) profile.
+static func revolve(profile: Array, segs := 36) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in profile.size() - 1:
+		var a: Vector2 = profile[i]
+		var b: Vector2 = profile[i + 1]
+		for k in segs:
+			var t0 := k * TAU / float(segs)
+			var t1 := (k + 1) * TAU / float(segs)
+			var p00 := Vector3(cos(t0) * a.x, a.y, sin(t0) * a.x)
+			var p10 := Vector3(cos(t1) * a.x, a.y, sin(t1) * a.x)
+			var p01 := Vector3(cos(t0) * b.x, b.y, sin(t0) * b.x)
+			var p11 := Vector3(cos(t1) * b.x, b.y, sin(t1) * b.x)
+			st.add_vertex(p00)
+			st.add_vertex(p10)
+			st.add_vertex(p01)
+			st.add_vertex(p10)
+			st.add_vertex(p11)
+			st.add_vertex(p01)
+	st.generate_normals()
+	return st.commit()
+
 static func rug() -> StandardMaterial3D:
 	if cache.has("rug"):
 		return cache["rug"]

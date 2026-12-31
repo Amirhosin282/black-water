@@ -450,14 +450,23 @@ func build(owner) -> void:
 		[main_hall.to_global(Vector3(0, 1.4, 1.6)), main_hall.to_global(Vector3(-1.5, 0.9, -1.6))],
 		[upper.to_global(Vector3(0.5, 1.4, 1.0)), upper.to_global(Vector3(2.4, 0.5, -0.8))],
 		[sak.to_global(Vector3(0, 1.45, 1.9)), sak.to_global(Vector3(0.4, 1.1, -1.2))],
-		[Vector3(-4, 9.0, 20.0), Vector3(5, 1.0, -14.0)]
+		[Vector3(-4, 9.0, 20.0), Vector3(5, 1.0, -14.0)],
+		[Vector3(1.2, 1.6, -18.2), Vector3(0.0, 10.2, -37.0)],
+		[Vector3(0.0, 1.6, -39.0), Vector3(0.0, 2.35, -43.7)],
+		[Vector3(13.4, 1.5, -22.4), Vector3(15.2, 1.45, -25.9)],
+		[main_hall.to_global(Vector3(-1.1, 1.35, 0.0)), main_hall.to_global(Vector3(-2.45, 0.88, -1.6))],
+		[well.to_global(Vector3(0.3, 1.6, 1.9)), well.to_global(Vector3(0.0, 0.55, -0.8))],
+		[Vector3(11.0, main_hall.position.y + 1.55, -11.0), Vector3(12.5, main_hall.position.y + 0.25, -13.5)]
 	]
 	# extra daytime shots (--shots-day): the mosque with Bi Bi Sakineh, then her house
 	w.shot_spots_day[1] = [
 		[Vector3(1.5, 1.55, -19.0), Vector3(0.0, 4.2, -30.2)],
 		[Vector3(0.0, 1.6, -30.8), Vector3(0.0, 1.8, -40.0)],
 		[Vector3(2.3, 1.5, -32.5), Vector3(2.3, 1.15, -35.0)],
-		[Vector3(0.0, 1.6, -36.5), Vector3(0.0, 1.7, -44.0)]
+		[Vector3(0.0, 1.6, -36.5), Vector3(0.0, 1.7, -44.0)],
+		[Vector3(0.0, 1.6, -39.2), Vector3(0.0, 2.3, -43.7)],
+		[Vector3(1.2, 1.6, -17.0), Vector3(0.0, 10.5, -37.0)],
+		[Vector3(-9.0, 2.0, 6.0), Vector3(0.0, 9.5, -37.0)]
 	]
 	w.shot_spots_home[1] = [
 		[sak.to_global(Vector3(0, 1.4, 1.8)), sak.to_global(Vector3(0.35, 0.62, -1.25))],
@@ -490,8 +499,18 @@ func build_rahman_house(sak: Node3D) -> void:
 	for s in [-1.0, 1.0]:
 		solid(w.world, howz + Vector3(s * 1.6, 0.2, 0), Vector3(0.3, 0.5, 3.5), stone())
 		solid(w.world, howz + Vector3(0, 0.2, s * 1.6), Vector3(2.9, 0.5, 0.3), stone())
-	w.use("basin", howz + Vector3(0, 0.2, 0), Vector3(2.9, 0.05, 2.9), Color.BLACK, "نگاه کردن به حوض", func(): w.listen("basin", "در آب حوض، پنجره‌ی طبقه‌ی بالا روشن است؛ اما آن بالا تاریک است."))
+	w.use("basin", howz + Vector3(0, 0.2, 0), Vector3(2.9, 0.05, 2.9), Color.BLACK, "نگاه کردن به حوض", func():
+		if w.flags.get("howz_dry", false):
+			w.read("حوض خشک است؛ کفِ ترک‌خورده‌اش بوی سال‌ها تشنگی می‌دهد.")
+			return
+		w.listen("basin", "در آب حوض، پنجره‌ی طبقه‌ی بالا روشن است؛ اما آن بالا تاریک است.\n\nناگهان آب حوض کشیده می‌شود و می‌رود؛ کفِ خشکَش ترک می‌خورد.")
+		w.drain_howz())
 	w.items["basin"].get_child(0).material_override = w.Kit.water()
+	w.howz_water = w.items["basin"].get_child(0)
+	# the cracked mud bed that shows once the water has drained away
+	var dry_bed: MeshInstance3D = w.Kit.block(w.world, howz + Vector3(0, 0.035, 0), Vector3(2.86, 0.05, 2.86), w.Kit.cracked_mud())
+	dry_bed.visible = false
+	w.howz_bed = dry_bed
 
 	# courtyard props (clear of the walls, the howz and the well shed)
 	stand(w.world, "dead_tree", Vector3(14.8, base, -10.5), 0.6, 1.1)
@@ -508,9 +527,15 @@ func build_rahman_house(sak: Node3D) -> void:
 	stand(main_hall, "vase", Vector3(-4.0, 0.0, -2.4), 0.0, 1.0)
 	w.Kit.prop(main_hall, "lantern", Vector3(-4.0, 2.1, 2.2), 0.0, 0.85)
 
-	# upper room: bed, photo, cabinet
+	# upper room: the bed with a woven blanket and a pillow, the photo, a cabinet
 	stand(upper, "cabinet", Vector3(3.4, 0.0, 1.2), PI, 0.85)
-	w.Kit.block(upper, Vector3(2.8, 0.2, -0.5), Vector3(1.2, 0.12, 2.2), w.Kit.surface(Color(0.4, 0.08, 0.07), 8, 8))
+	var bed_wood: StandardMaterial3D = mat("aged_wood", Color(0.4, 0.29, 0.19), 0.5)
+	var blanket: StandardMaterial3D = w.Kit.pbr("fabric", Color(0.86, 0.8, 0.76), 1.6, 1.5)
+	w.Kit.block(upper, Vector3(2.8, 0.1, -0.5), Vector3(1.26, 0.2, 2.26), bed_wood)
+	w.Kit.block(upper, Vector3(2.8, 0.28, -0.5), Vector3(1.12, 0.2, 2.12), blanket)
+	w.Kit.block(upper, Vector3(2.8, 0.39, 0.24), Vector3(1.17, 0.05, 0.6), w.Kit.flat(Color(0.34, 0.1, 0.08)))
+	w.Kit.block(upper, Vector3(2.8, 0.42, -1.42), Vector3(0.68, 0.12, 0.32), blanket)
+	w.Kit.block(upper, Vector3(2.8, 0.26, 1.18), Vector3(1.3, 0.32, 0.14), bed_wood)
 
 	# guest room: rug + table
 	stand(guest, "table", Vector3(0.9, 0.0, -0.9), 0.2, 1.0)
@@ -528,18 +553,46 @@ func build_rahman_house(sak: Node3D) -> void:
 	w.pickup_item("tape1", guest.to_global(Vector3(0.9, 0.95, -0.9)), Vector3(0.3, 0.07, 0.2), "برداشتن نوار مریم",
 		"صدای خش‌دار نوار:\n«رحمان، تو قول داده بودی دیگر آب را باز نکنی.\nمن هنوز صدایشان را می‌شنوم... هنوز صدای بچه‌ها را می‌شنوم.»")
 	# the rusty key in the hall cabinet
-	w.pickup_item("key", main_hall.to_global(Vector3(1.5, 0.62, -2.3)), Vector3(0.3, 0.12, 0.2), "برداشتن کلید زنگ‌زده",
+	w.pickup_item("key", main_hall.to_global(Vector3(-2.2, 0.86, -1.5)), Vector3(0.3, 0.12, 0.2), "برداشتن کلید زنگ‌زده",
 		"کلیدی زنگ‌زده به شکل عصا. روی آن با میخ خراشیده شده:\n«حمام — اتاق سرویس»")
 	# checkpoint: sleeping on the upper floor
-	w.use("bed", upper.to_global(Vector3(2.8, 0.46, -1.2)), Vector3(0.9, 0.2, 0.45), Color(0.8, 0.75, 0.65), "خوابیدن تا صبح و ذخیره‌ی بازی", func():
+	w.use("bed", upper.to_global(Vector3(2.8, 0.52, -0.7)), Vector3(0.9, 0.2, 0.45), Color(0.8, 0.75, 0.65), "خوابیدن تا صبح و ذخیره‌ی بازی", func():
 		w.sleep_until_morning())
-	# the well shed leading down into the qanat
-	w.use("qanat", well.to_global(Vector3(0, 0.2, -0.8)), Vector3(1.6, 0.25, 1.6), Color(0.01, 0.01, 0.015), "پایین رفتن به قنات", func():
+	w.items["bed"].get_child(0).hide()
+	# the mouth of the qanat: a stone curb around the shaft, a windlass with a
+	# rope and a bucket, and a hinged plank hatch over the opening
+	var wx := 0.0
+	var wz := -0.8
+	for sx in [-1.0, 1.0]:
+		w.Kit.block(well, Vector3(wx + sx * 0.72, 0.24, wz), Vector3(0.28, 0.48, 1.72), stone())
+		w.Kit.block(well, Vector3(wx, 0.24, wz + sx * 0.72), Vector3(1.72, 0.48, 0.28), stone())
+	w.Kit.block(well, Vector3(wx, 0.035, wz), Vector3(1.2, 0.07, 1.2), w.Kit.flat(Color(0.004, 0.006, 0.008)))
+	for sx in [-1.0, 1.0]:
+		w.Kit.block(well, Vector3(wx + sx * 0.98, 0.95, wz - 0.6), Vector3(0.14, 1.3, 0.14), wood(Color(0.45, 0.34, 0.24)))
+	var beam: MeshInstance3D = w.Kit.cylinder(well, Vector3(wx, 1.62, wz - 0.6), 0.07, 0.07, 2.12, wood(Color(0.5, 0.38, 0.26)), 12)
+	beam.rotation.z = PI * 0.5
+	w.Kit.cylinder(well, Vector3(wx, 1.28, wz - 0.44), 0.02, 0.02, 0.78, w.Kit.flat(Color(0.42, 0.36, 0.26)), 8)
+	w.Kit.cylinder(well, Vector3(wx, 0.8, wz - 0.44), 0.16, 0.13, 0.26, wood(Color(0.38, 0.28, 0.2)), 12)
+	var hatch_pivot := Node3D.new()
+	hatch_pivot.position = well.to_global(Vector3(wx, 0.53, wz - 0.78))
+	w.world.add_child(hatch_pivot)
+	var hatch_leaf := Node3D.new()
+	hatch_leaf.position = Vector3(0.0, 0.0, 0.6)
+	hatch_pivot.add_child(hatch_leaf)
+	var hatch_wood := wood(Color(0.36, 0.27, 0.18))
+	w.Kit.block(hatch_leaf, Vector3.ZERO, Vector3(1.5, 0.09, 1.18), hatch_wood)
+	for k in 4:
+		w.Kit.block(hatch_leaf, Vector3(-0.54 + k * 0.36, 0.058, 0.0), Vector3(0.06, 0.03, 1.12), w.Kit.flat(Color(0.14, 0.11, 0.08)))
+	for sx in [-1.0, 1.0]:
+		w.Kit.block(hatch_leaf, Vector3(0.0, 0.062, sx * 0.42), Vector3(1.46, 0.035, 0.1), w.Kit.flat(Color(0.2, 0.15, 0.1)))
+	w.Kit.cylinder(hatch_leaf, Vector3(0.0, 0.1, 0.48), 0.07, 0.07, 0.03, w.Kit.flat(Color(0.12, 0.11, 0.1)), 12)
+	w.qanat_hatch = hatch_pivot
+	w.use("qanat", well.to_global(Vector3(0, 0.66, -0.8)), Vector3(1.3, 0.32, 1.3), Color(0.01, 0.01, 0.015), "پایین رفتن به قنات", func():
 		if "book2" in w.found:
-			w.goto(3)
+			w.open_qanat_hatch()
 		else:
 			w.read("پیش از پایین رفتن، باید رازِ حمام را بفهمی."))
-	w.items["qanat"].get_child(0).material_override = w.Kit.water()
+	w.items["qanat"].get_child(0).hide()
 
 func _build_village_story(sak: Node3D, by: float) -> void:
 	# --- Bi Bi Sakineh: by day she sits in the mosque, at night she sleeps at home.
@@ -548,14 +601,13 @@ func _build_village_story(sak: Node3D, by: float) -> void:
 	sek_mosque.rotation.y = 0.0
 	w.sek_mosque = sek_mosque
 	# at home she sits on the floor in her chador, facing the door; asleep she
-	# lies on her side against the back wall
+	# lies curled on her side against the back wall
 	sek_home = Props.sekine(w.world, true)
 	home_pos = sak.to_global(Vector3(0.35, 0.02, -1.25))
 	home_yaw = sak.rotation.y + 0.22
 	sek_home.position = home_pos
 	sek_home.rotation.y = home_yaw
 	w.sek_home = sek_home
-	# asleep she lies curled on her side against the back wall
 	w.sek_home_sleep = Props.sekine(w.world, true)
 	w.sek_home_sleep.position = sak.to_global(Vector3(2.05, 0.02 + 0.36, -1.75))
 	w.sek_home_sleep.rotation = Vector3(0.0, home_yaw, 1.45)
@@ -574,7 +626,8 @@ func _build_village_story(sak: Node3D, by: float) -> void:
 		elif "sekine" not in w.found:
 			w.read("پیش از وارد شدن، باید بدانی در حمام چه گذشته است. اول به خانهٔ بی‌بی سکینه برو.")
 		else:
-			w.goto(2))
+			w.open_bath_door())
+	w.items["bath_door"].get_child(0).hide()
 	w.refresh_sakineh()
 
 # ---------------------------------------------------------------- mosque
@@ -663,6 +716,7 @@ func build_mosque(base_y: float) -> void:
 		w.Kit.mesh(m, _glow_orb(), Vector3(cos(a) * 3.0, 7.4, -37.0 + sin(a) * 3.0), w.glow(Color(0.9, 0.7, 0.4)))
 	var oculus: OmniLight3D = w.lamp(m.to_global(Vector3(0, 9.6, -37.0)), warm, 11.0)
 	oculus.set_meta("base", 1.25)
+	_golden_dome(m)
 
 	# --- columns and arcades
 	for sx in [-1.0, 1.0]:
@@ -681,12 +735,8 @@ func build_mosque(base_y: float) -> void:
 	# --- the carpet (one large rug under the whole prayer hall)
 	w.Kit.block(m, Vector3(0, 0.03, -37.0), Vector3(15.8, 0.03, 12.6), carpet)
 
-	# --- mihrab on the qibla wall + minbar
-	w.Kit.arch(m, -43.55, 2.9, 3.0, 1.5, tile_m, 0.5)
-	w.Kit.block(m, Vector3(0, 1.45, -43.75), Vector3(1.9, 2.9, 0.12), w.glow(Color(0.1, 0.22, 0.18)))
-	w.Kit.block(m, Vector3(0, 1.45, -43.68), Vector3(0.5, 1.9, 0.06), w.glow(Color(0.95, 0.74, 0.36)))
-	var mihrab_l: OmniLight3D = w.lamp(m.to_global(Vector3(0, 2.2, -42.6)), Color(0.85, 0.95, 0.7), 5.5)
-	mihrab_l.set_meta("base", 0.9)
+	# --- the mihrab on the qibla wall (tiled niche, muqarnas hood, lamp) + minbar
+	_mihrab(m)
 	for i in 4:
 		w.Kit.block(m, Vector3(3.1, 0.25 + i * 0.26, -42.6 - i * 0.35), Vector3(1.1, 0.26 + i * 0.52, 0.5), mat("aged_wood", Color(0.55, 0.4, 0.28)))
 	# a Quran stand (rehal) beside the mihrab
@@ -715,6 +765,127 @@ func build_mosque(base_y: float) -> void:
 	w.Kit.prop(m, "crate", Vector3(-7.2, 0.0, -38.6), 0.2, 0.85)
 	w.dust(Vector3(6.5, 1.4, 5.5), 70, Color(0.9, 0.76, 0.55))
 
+# The mihrab: a deep tiled niche in the qibla wall, framed by engaged columns
+# and a tiled pishtaq band, with a gold-trimmed muqarnas hood, a glowing
+# calligraphy band, a mosaic dado and a lantern hanging in front of it.
+func _mihrab(m: Node3D) -> void:
+	var tile: ShaderMaterial = w.Kit.tilework(1.45, 0.07)
+	var fine: ShaderMaterial = w.Kit.tilework(2.6, 0.1)
+	var gold: StandardMaterial3D = w.Kit.gold(0.55)
+	var mosaic: StandardMaterial3D = w.Kit.pbr("mosaic", Color(0.95, 0.9, 0.84), 1.1, 1.6)
+	var z := -43.62
+	# the dark tiled niche, its tiled inner panel and the gold slab at its heart
+	var inner_tile: ShaderMaterial = w.Kit.tilework(2.3, 0.22)
+	w.Kit.block(m, Vector3(0.0, 1.95, z + 0.09), Vector3(2.5, 3.9, 0.06), w.glow(Color(0.02, 0.06, 0.09)))
+	w.Kit.block(m, Vector3(0.0, 1.95, z + 0.13), Vector3(1.75, 3.1, 0.06), inner_tile)
+	w.Kit.block(m, Vector3(0.0, 1.95, z + 0.17), Vector3(0.28, 2.05, 0.05), w.glow(Color(0.95, 0.74, 0.36)))
+	# the outer tiled frame with columns and gold capitals
+	for sx in [-1.0, 1.0]:
+		w.Kit.block(m, Vector3(sx * 1.66, 2.15, z), Vector3(0.5, 4.3, 0.26), tile)
+		w.Kit.cylinder(m, Vector3(sx * 1.66, 0.62, z + 0.1), 0.2, 0.25, 1.24, mosaic, 16)
+		w.Kit.block(m, Vector3(sx * 1.66, 1.28, z + 0.08), Vector3(0.46, 0.18, 0.4), gold)
+		w.Kit.block(m, Vector3(sx * 1.66, 4.3, z + 0.08), Vector3(0.64, 0.26, 0.42), gold)
+		w.Kit.block(m, Vector3(sx * 2.0, 2.15, z - 0.02), Vector3(0.18, 4.3, 0.2), gold)
+	w.Kit.block(m, Vector3(0.0, 4.55, z), Vector3(4.2, 0.6, 0.3), tile)
+	w.Kit.block(m, Vector3(0.0, 4.28, z + 0.06), Vector3(4.2, 0.14, 0.36), gold)
+	# the pointed arch of the niche
+	var arch_frame := Node3D.new()
+	arch_frame.position = Vector3(0.0, 0.0, z + 0.06)
+	m.add_child(arch_frame)
+	w.Kit.arch(arch_frame, 0.0, 2.55, 2.65, 1.3, tile, 0.46)
+	w.Kit.arch(arch_frame, 0.03, 1.85, 2.5, 0.95, gold, 0.28)
+	# muqarnas hood: tiers of small gold-trimmed cells stepping up inside the arch
+	for r in 5:
+		var n: int = 5 - r
+		for k in n:
+			var cx: float = (k - (n - 1) * 0.5) * (0.58 - r * 0.05)
+			var cy: float = 3.02 + r * 0.25
+			var cell: MeshInstance3D = w.Kit.block(m, Vector3(cx, cy, z + 0.05 + r * 0.03), Vector3(0.4 - r * 0.04, 0.22, 0.2), fine)
+			cell.rotation.z = PI * 0.25
+			w.Kit.block(m, Vector3(cx, cy - 0.11, z + 0.1 + r * 0.03), Vector3(0.3 - r * 0.03, 0.05, 0.12), gold)
+	# a glowing calligraphy band above the arch
+	w.Kit.block(m, Vector3(0.0, 4.05, z + 0.2), Vector3(2.7, 0.32, 0.08), w.glow(Color(0.95, 0.74, 0.36)))
+	for i in 10:
+		w.Kit.block(m, Vector3(-1.15 + i * 0.256, 4.05, z + 0.245), Vector3(0.065, 0.24, 0.05), w.Kit.flat(Color(0.05, 0.035, 0.02)))
+	# mosaic dado along the foot of the frame
+	w.Kit.block(m, Vector3(0.0, 0.34, z + 0.1), Vector3(3.9, 0.68, 0.22), mosaic)
+	# the lantern hanging in front of the mihrab
+	w.Kit.block(m, Vector3(0.0, 4.55, z + 1.05), Vector3(0.04, 2.9, 0.04), w.Kit.flat(Color(0.1, 0.08, 0.05)))
+	w.Kit.prop(m, "lantern", Vector3(0.0, 3.05, z + 1.05), 0.0, 0.95)
+	w.Kit.mesh(m, _glow_orb(), Vector3(0.0, 3.18, z + 1.05), w.glow(Color(1.0, 0.78, 0.45)))
+	var ml: OmniLight3D = w.lamp(m.to_global(Vector3(0.0, 3.0, z + 1.2)), Color(1.0, 0.8, 0.5), 7.0)
+	ml.set_meta("base", 1.25)
+
+# The golden dome: a bulbous onion dome with gold ribs on a tiled drum with a
+# ring of small lit windows, crowned by a finial with a crescent.
+func _golden_dome(m: Node3D) -> void:
+	var gold: StandardMaterial3D = w.Kit.gold(0.75)
+	var dome_gold: StandardMaterial3D = w.Kit.gold(1.45)
+	var tile: ShaderMaterial = w.Kit.tilework(1.25, 0.07)
+	var brick_m: StandardMaterial3D = brick(Color(0.86, 0.7, 0.54))
+	var cx := 0.0
+	var cz := -37.0
+	# a square brick base seats the drum on the roof of the prayer hall
+	w.Kit.block(m, Vector3(cx, 6.85, cz), Vector3(11.6, 0.8, 11.6), brick_m)
+	w.Kit.block(m, Vector3(cx, 7.32, cz), Vector3(11.1, 0.2, 11.1), gold)
+	# the drum: a tall tiled cylinder ringed with small lit windows and gold pilasters
+	var drum_bottom := 7.4
+	var drum_top := 13.0
+	var drum_h: float = drum_top - drum_bottom
+	w.Kit.cylinder(m, Vector3(cx, (drum_bottom + drum_top) * 0.5, cz), 4.85, 5.0, drum_h, tile, 40)
+	w.Kit.cylinder(m, Vector3(cx, drum_bottom + 0.12, cz), 5.12, 5.12, 0.24, gold, 40)
+	w.Kit.cylinder(m, Vector3(cx, drum_top - 0.1, cz), 5.12, 5.02, 0.22, gold, 40)
+	for i in 16:
+		var a := i * TAU / 16.0
+		var wx: float = cos(a) * 4.94
+		var wz: float = cz + sin(a) * 4.94
+		var win: MeshInstance3D = w.Kit.block(m, Vector3(cx + wx, drum_bottom + 2.9, wz), Vector3(0.62, 1.9, 0.4), w.glow(Color(0.95, 0.7, 0.34)))
+		win.rotation.y = -a
+		var pa := a + TAU / 32.0
+		var pil: MeshInstance3D = w.Kit.block(m, Vector3(cx + cos(pa) * 4.98, drum_bottom + drum_h * 0.5, cz + sin(pa) * 4.98), Vector3(0.16, drum_h - 0.4, 0.14), gold)
+		pil.rotation.y = -pa
+	# the bulbous onion dome
+	var profile := [
+		Vector2(5.1, 0.0), Vector2(5.36, 0.6), Vector2(5.44, 1.5), Vector2(5.28, 2.7),
+		Vector2(4.86, 4.0), Vector2(4.1, 5.35), Vector2(3.1, 6.6), Vector2(1.95, 7.62),
+		Vector2(0.98, 8.28), Vector2(0.42, 8.64), Vector2(0.0, 8.78)
+	]
+	var dome_y := drum_top
+	var dome_mesh: ArrayMesh = w.Kit.revolve(profile, 48)
+	w.Kit.mesh(m, dome_mesh, Vector3(cx, dome_y, cz), dome_gold)
+	# gold ribs running up the dome
+	for i in 16:
+		var a := i * TAU / 16.0
+		for k in profile.size() - 1:
+			var p0: Vector2 = profile[k]
+			var p1: Vector2 = profile[k + 1]
+			if p0.x < 0.4:
+				continue
+			var r0: float = p0.x + 0.05
+			var r1: float = p1.x + 0.05
+			var q0 := Vector3(cx + cos(a) * r0, dome_y + p0.y, cz + sin(a) * r0)
+			var q1 := Vector3(cx + cos(a) * r1, dome_y + p1.y, cz + sin(a) * r1)
+			var mid: Vector3 = (q0 + q1) * 0.5
+			var dir: Vector3 = (q1 - q0).normalized()
+			var rib: MeshInstance3D = w.Kit.block(m, mid, Vector3(0.11, q0.distance_to(q1) + 0.08, 0.11), dome_gold)
+			rib.transform = Transform3D(Basis(Quaternion(Vector3.UP, dir)), mid)
+	# finial: ball, spike and crescent
+	var top_y: float = dome_y + 8.78
+	w.Kit.ball(m, Vector3(cx, top_y + 0.3, cz), 0.42, gold)
+	w.Kit.cylinder(m, Vector3(cx, top_y + 1.05, cz), 0.05, 0.14, 1.3, gold, 10)
+	var tor := TorusMesh.new()
+	tor.inner_radius = 0.26
+	tor.outer_radius = 0.46
+	tor.rings = 22
+	tor.ring_segments = 10
+	var cres: MeshInstance3D = w.Kit.mesh(m, tor, Vector3(cx, top_y + 1.95, cz), gold)
+	cres.rotation.x = PI * 0.5
+	# warm lamps around the drum so the gold glints against the night sky
+	for k in 4:
+		var la := k * TAU / 4.0 + PI * 0.25
+		var dl: OmniLight3D = w.lamp(m.to_global(Vector3(cx + cos(la) * 7.4, drum_top + 1.4, cz + sin(la) * 7.4)), Color(1.0, 0.8, 0.5), 15.0)
+		dl.set_meta("base", 1.0)
+
 # ---------------------------------------------------------------- bathhouse in the alley
 
 func build_bathhouse_alley(base_y: float) -> void:
@@ -731,12 +902,39 @@ func build_bathhouse_alley(base_y: float) -> void:
 		dome.height = dome.radius
 		dome.is_hemisphere = true
 		w.Kit.mesh(m, dome, Vector3(15.2, 3.7, z), mud(0.9))
-	# the doorway: dark recess + tiled arch facing the alley
-	w.Kit.block(m, Vector3(15.2, 1.2, -25.84), Vector3(1.5, 2.4, 0.12), w.Kit.flat(Color(0.05, 0.03, 0.02)))
+	# the doorway: a dark recess behind a pair of studded wooden leaves, in a
+	# tiled pointed arch between stone jambs under a wooden lintel
+	w.Kit.block(m, Vector3(15.2, 1.25, -25.94), Vector3(1.5, 2.5, 0.1), w.Kit.flat(Color(0.018, 0.014, 0.012)))
 	var face := Node3D.new()
-	face.position = Vector3(15.2, 0.0, -25.82)
+	face.position = Vector3(15.2, 0.0, -25.86)
 	m.add_child(face)
-	w.Kit.arch(face, 0.0, 2.1, 2.3, 0.6, mat("bath_tile", Color(0.3, 0.36, 0.4), 0.6), 0.55)
+	var door_tile: ShaderMaterial = w.Kit.tilework(1.7, 0.06)
+	w.Kit.arch(face, 0.0, 2.36, 2.32, 0.74, door_tile, 0.62)
+	for sx in [-1.0, 1.0]:
+		w.Kit.block(m, Vector3(15.2 + sx * 1.16, 1.3, -25.8), Vector3(0.34, 2.6, 0.34), stone())
+		w.Kit.block(m, Vector3(15.2 + sx * 1.16, 0.2, -25.76), Vector3(0.42, 0.4, 0.42), stone())
+	w.Kit.block(m, Vector3(15.2, 2.76, -25.78), Vector3(2.9, 0.24, 0.36), wood(Color(0.5, 0.38, 0.26)))
+	var leaves := []
+	var door_wood := wood(Color(0.4, 0.29, 0.19))
+	var iron: StandardMaterial3D = w.Kit.flat(Color(0.11, 0.1, 0.09))
+	for sx in [-1.0, 1.0]:
+		var pivot := Node3D.new()
+		pivot.position = Vector3(15.2 + sx * 0.62, 0.0, -25.9)
+		m.add_child(pivot)
+		var leaf := Node3D.new()
+		leaf.position = Vector3(-sx * 0.31, 1.12, 0.0)
+		pivot.add_child(leaf)
+		w.Kit.block(leaf, Vector3.ZERO, Vector3(0.62, 2.24, 0.09), door_wood)
+		for by in [-0.86, -0.29, 0.29, 0.86]:
+			w.Kit.block(leaf, Vector3(0.0, by, 0.055), Vector3(0.62, 0.09, 0.03), iron)
+		for bx in [-0.21, 0.21]:
+			w.Kit.block(leaf, Vector3(bx, 0.0, 0.05), Vector3(0.06, 2.2, 0.025), iron)
+		for sy in [-0.58, 0.0, 0.58]:
+			for bx in [-0.13, 0.13]:
+				w.Kit.ball(leaf, Vector3(bx, sy, 0.07), 0.03, iron)
+		w.Kit.ball(leaf, Vector3(-sx * 0.2, 0.0, 0.085), 0.07, iron)
+		leaves.append(pivot)
+	w.bath_leaves = leaves
 	# a cold, sickly lamp over the door
 	w.Kit.prop(m, "lantern", Vector3(15.2, 2.85, -25.62), 0.0, 0.8)
 	w.Kit.mesh(m, _glow_orb(), Vector3(15.2, 2.9, -25.56), w.glow(Color(0.55, 0.7, 1.0)))

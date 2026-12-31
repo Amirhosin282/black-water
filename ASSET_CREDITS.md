@@ -18,6 +18,8 @@ Downloaded with `tools/fetch_assets.py` into `assets/textures/<role>/` (albedo, 
 | aged_wood | weathered_brown_planks | https://polyhaven.com/a/weathered_brown_planks | CC0 | tinted in material |
 | door_wood | brown_mud_leaves_01 | https://polyhaven.com/a/brown_mud_leaves_01 | CC0 | tinted in material |
 | bath_tile | roof_09 | https://polyhaven.com/a/roof_09 | CC0 | tinted in material |
+| fabric | fabric_pattern_07 | https://polyhaven.com/a/fabric_pattern_07 | CC0 | woven blanket and pillow of the bed in Rahman's upper room |
+| mosaic | marble_mosaic_tiles | https://polyhaven.com/a/marble_mosaic_tiles | CC0 | mosaic dado of the mosque mihrab and the mihrab's column shafts |
 
 ## 3D models — Poly Haven, CC0
 Downloaded with `tools/fetch_models.py` into `assets/models/<role>/` (glTF 1k + textures, `CREDIT.txt` in each folder).
@@ -50,6 +52,11 @@ Downloaded as FBX, converted to glTF 2.0 with FBX2glTF, then modified for this p
 | `assets/characters/sakineh_body.jpg`, `sakineh_head.jpg` | Female_Adult_10 texture atlas | split into body and face textures, desaturated / aged and darkened for the chador and the old woman's face |
 
 The swaddled child (`Props.swaddled_child`) and the mosque, bathhouse and qanat architecture are original geometry built in code.
+
+Original code-built materials and set pieces added in 2.2 (no external files):
+- **Girih tilework** (`Kit.tilework`) — a procedural star-and-cross tile shader in lapis, turquoise, cream and gold, used on the mosque's golden-dome drum, the mihrab, the bathhouse entrance arch and the qanat wellhead.
+- **Golden dome** (`Kit.revolve` + `Kit.gold`) — a lathe-built bulbous onion dome (16 ribs, ball/spike/crescent finial) on a tiled drum with 16 lit windows; built from a (radius, y) profile in code.
+- **Cracked mud** (`Kit.cracked_mud`) — a Voronoi-plate texture drawn at runtime for the bed of Rahman's howz once the water drains away.
 
 ## Audio — original, CC0, except one recording
 All files in `assets/audio/` were synthesized for this project by `tools/gen_audio.py`

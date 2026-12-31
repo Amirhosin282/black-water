@@ -80,6 +80,10 @@ var sun: DirectionalLight3D      # the village moon/sun (driven by main.gd throu
 var sek_mosque: Node3D           # Bi Bi Sakineh, daytime: in the mosque
 var sek_home: Node3D             # Bi Bi Sakineh, at home and awake: sitting in her chador
 var sek_home_sleep: Node3D       # Bi Bi Sakineh, at home and asleep: lying on her side
+var bath_leaves: Array = []      # the two door leaves of the bathhouse entrance
+var qanat_hatch: Node3D          # the hinged plank hatch over the qanat shaft
+var howz_water: MeshInstance3D   # the water surface of Rahman's howz (drains on first look)
+var howz_bed: MeshInstance3D     # the cracked mud bed revealed once the howz is dry
 var home_pos := Vector3.ZERO
 var home_yaw := 0.0
 var mosque_at := Vector3.ZERO
@@ -139,6 +143,10 @@ func load_level(index: int) -> void:
 	sek_mosque = null
 	sek_home = null
 	sek_home_sleep = null
+	bath_leaves = []
+	qanat_hatch = null
+	howz_water = null
+	howz_bed = null
 	_last_minutes = -1.0
 	match index:
 		1: Village.new().build(self)
@@ -471,6 +479,58 @@ func _play_adhan(i: int) -> void:
 	main.audio.play_far("ambience/adhan.ogg", mosque_at, -1.0, 0.98, 170.0, 26.0)
 	if main:
 		toast("«" + ADHAN_NAMES[i] + "» از منارهٔ مسجد سرابان می‌آید.")
+
+# ---------------------------------------------------------------- doors, hatch, howz
+
+# The bathhouse entrance: the two studded leaves swing inward on their hinges.
+func open_bath_door() -> void:
+	if bath_leaves.is_empty():
+		goto(2)
+		return
+	sfx("doors/door_open.ogg", Vector3(15.2, 1.2, -25.6), 2.0)
+	var tw := create_tween().set_parallel(true)
+	for i in bath_leaves.size():
+		var leaf: Node3D = bath_leaves[i]
+		if not is_instance_valid(leaf):
+			continue
+		var target: float = (1.75 if i == 0 else -1.75)
+		tw.tween_property(leaf, "rotation:y", target, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	await tw.finished
+	await get_tree().create_timer(0.35, false).timeout
+	if level == 1:
+		goto(2)
+
+# The qanat wellhead: the plank hatch tips back on its hinge and the shaft opens.
+func open_qanat_hatch() -> void:
+	if not is_instance_valid(qanat_hatch):
+		goto(3)
+		return
+	sfx("supernatural/creak_wood.ogg", qanat_hatch.position, 3.0, 0.8)
+	var tw := create_tween()
+	tw.tween_property(qanat_hatch, "rotation:x", -1.85, 1.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	await tw.finished
+	await get_tree().create_timer(0.35, false).timeout
+	if level == 1:
+		goto(3)
+
+# Rahman's howz: after the first look the water pulls away and the bed stays dry.
+func drain_howz() -> void:
+	flags["howz_dry"] = true
+	save_game()
+	if main and main.audio:
+		main.audio.play("water/water_splash.ogg", -4.0, 0.85)
+		main.audio.play("water/water_channel_loop.ogg", -8.0, 0.8)
+	if is_instance_valid(howz_bed):
+		howz_bed.visible = true
+	if not is_instance_valid(howz_water):
+		toast("آب حوض کشیده شد و رفت؛ کفِ خشکَش ترک خورد.")
+		return
+	var tw := create_tween()
+	tw.tween_property(howz_water, "position:y", howz_water.position.y - 0.34, 2.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	await tw.finished
+	if is_instance_valid(howz_water):
+		howz_water.visible = false
+	toast("آب حوض کشیده شد و رفت؛ کفِ خشکَش ترک خورد.")
 
 # ---------------------------------------------------------------- chapter 5: the decision
 
